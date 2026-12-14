@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node .bridgecode/engine/engine.mjs turn"
+          }
+        ]
+      }
+    ]
+  }
+}

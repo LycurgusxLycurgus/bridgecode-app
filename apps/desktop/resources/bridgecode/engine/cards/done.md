@@ -1,0 +1,1 @@
+DONE after a yes fast-forwards the starting branch to BEST when possible and leaves the task branch checked out. Otherwise the engine prints manual merge guidance. STOPPED keeps the record without merging.

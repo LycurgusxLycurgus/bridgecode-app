@@ -1,0 +1,27 @@
+{
+  "edition": "exp",
+  "extensions": [
+    {
+      "id": "cheapgpt",
+      "profile": "cheap",
+      "source": ".bridgecode/roles/cheapgpt-cheap.json"
+    }
+  ],
+  "roles": {
+    "builder-dynamic": [
+      { "model": "gpt-6.1-terra", "effort": "medium", "spawn": "codex exec", "context": "inherits", "claim": "required", "source": "cheapgpt" }
+    ],
+    "builder-mechanical": [
+      { "model": "gpt-6-luna", "effort": "max", "spawn": "codex exec", "context": "inherits", "claim": "required", "source": "cheapgpt" }
+    ],
+    "planner": [
+      { "model": "Opus 5.5", "effort": "xhigh", "spawn": "Agent tool", "context": "inherits", "claim": "optional", "source": "cheapgpt" }
+    ],
+    "reviewer": [
+      { "model": "Opus 5.5", "effort": "medium", "spawn": "Agent tool", "context": "fresh", "claim": "optional", "source": "cheapgpt" }
+    ],
+    "loop-breaker": [
+      { "model": "Opus 5.5", "effort": "medium", "spawn": "Agent tool", "context": "fresh", "claim": "optional", "source": "cheapgpt" }
+    ]
+  }
+}

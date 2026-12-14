@@ -1,0 +1,4 @@
+ACCEPT: the user's decision on the judged commit, and the merge, in one question.
+1. `{{cmd}} report`, then tell the user in their terms: what changed, the finish-line diff, the goals table, the branch, the vetoes, the backlog, and anything left unwitnessed.
+2. Entering ACCEPT already recorded “Accept this, and merge it?” Ask it now. Tell the user they can answer yes, no, "yes, but…" or "no, but…". After their reply, run `{{cmd}} answer --q <n> yes|no|yes-but|no-but --quote "<their words>"`. The engine checks that the words are theirs. You read which of the four they mean. For "yes, but…" or "no, but…", revise the decision, record the revised question with `{{cmd}} question --kind accept "<question>"` and ask it again.
+3. Yes → `{{cmd}} advance DONE` (fast-forwards the starting branch to BEST when possible and leaves the task branch checked out). No → `{{cmd}} advance LOOP`.

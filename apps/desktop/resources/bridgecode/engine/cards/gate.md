@@ -1,0 +1,8 @@
+GATE: one, entered when no required criterion is open, on BEST. A gate after a fix is small by construction: it reruns only what changed.
+1. The full step back, then the one-block.
+2. The e2e goal run of the whole product: `{{cmd}} recipe E2E --cmd "<command>" --artifacts "<paths>" "<why>"` once, then `{{cmd}} run --e2e`; or `{{cmd}} gate waive-e2e "<why>"`.
+3. The suite: the first gate runs the whole once (`{{cmd}} run --kind suite -- "<command>"`); after that, only what failed or changed since the last green run (`{{cmd}} run --kind suite --rerun "<what>" -- "<command>"`).
+4. ONE fresh reviewer over the computed scope (status shows it: criteria whose files or evidence changed since their last review, and those never reviewed): `{{cmd}} call reviewer`, spawned as printed; save its reply as out.md; then `{{cmd}} check --call <id>` and `{{cmd}} judge --call <id>`. It reads the real runs' evidence, never test results alone, and guards the goal over the measure. A NOT_MET reopens the criterion. After UNVERIFIED, record a recipe whose output shows the criterion (`{{cmd}} recipe E2E …`), run it with `{{cmd}} run --e2e`, then call a fresh reviewer.
+5. Consolidation: delete what the work made obsolete; prune when `{{cmd}} metrics` shows the test budget crossed. `{{cmd}} gate consolidate "<what was subtracted, or nothing and why>"`.
+6. Condensation: vetoes, backlog and memory (rubric, spec, architecture) by the edit protocol; distill when the memory budget is crossed; the finish-line diff in the report. `{{cmd}} gate condense "<what was written>"`.
+7. `{{cmd}} advance ACCEPT` (everything recorded) or `{{cmd}} advance LOOP` (a failure to repair, or a criterion reopened; then gate again).
