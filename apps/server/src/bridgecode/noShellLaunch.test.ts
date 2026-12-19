@@ -57,7 +57,7 @@ it.effect("G3.C6 active package and every installed profile have no shell agent 
       package: pkg,
       publicKeyPem: receiptKeys(state).publicKeyPem,
     });
-    for (const edition of ["exp", "claude"] as const)
+    for (const edition of ["fusion", "claude"] as const)
       for (const cheap of ["", "cheapgpt:cheap", "cheapgpt:cheap-100"])
         for (const council of ["", "cloop:town", "cloop:high"]) {
           const root = NodePath.join(dir, `${edition}-${cheap}-${council}`.replaceAll(":", "-"));

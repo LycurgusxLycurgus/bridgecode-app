@@ -134,6 +134,7 @@ describe("Settings Engine project reports", () => {
       },
       expected: [
         "4.6.0-app.1",
+        "Fusion",
         "demo: FOCUSED DEFINE",
         "Use doctor from the installed exact package version",
       ],

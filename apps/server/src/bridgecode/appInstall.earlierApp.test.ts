@@ -150,16 +150,16 @@ const APP_461 = "e8548b922046e725d667cf6c15e12ac7a99de8ce";
 type Edition = "exp" | "claude" | "codex";
 
 /** The 4.6.1 app's install: its app package built by its own appPackage.ts, then that package's CLI. */
-async function app461(temp: string, root: string, edition: Edition) {
+async function app461(temp: string, root: string, edition: Edition, revision = APP_461) {
   const archive = NodeChildProcess.execFileSync(
     "git",
-    ["archive", "--prefix=app461/", APP_461, "apps/desktop/resources/bridgecode"],
+    ["archive", "--prefix=app461/", revision, "apps/desktop/resources/bridgecode"],
     { cwd: NodePath.resolve("../.."), maxBuffer: 1 << 30 },
   );
   NodeChildProcess.execFileSync("tar", ["-xf", "-"], { input: archive, cwd: temp });
   const source = NodeChildProcess.execFileSync(
     "git",
-    ["show", `${APP_461}:apps/server/src/bridgecode/appPackage.ts`],
+    ["show", `${revision}:apps/server/src/bridgecode/appPackage.ts`],
     { encoding: "utf8" },
   );
   const bundled = NodePath.join(temp, "app461-package.ts");
@@ -192,12 +192,13 @@ async function app461(temp: string, root: string, edition: Edition) {
   return earlier.APP_PACKAGE_VERSION;
 }
 
-/** G12.C1: the project is on the shipped 4.6.4-exp method of its edition, debug off, doctor passing. */
-function assertShipped(root: string, edition: Edition, cli: string) {
+/** G12.C1: the project is on the shipped 4.6.7 method of its edition, debug off, doctor passing. */
+function assertShipped(root: string, input: Edition | "fusion", cli: string) {
+  const edition = input === "exp" ? "fusion" : input;
   const installation = JSON.parse(
     NodeFS.readFileSync(NodePath.join(root, ".bridgecode/installation.json"), "utf8"),
   ) as { version: string; edition: string };
-  assert.strictEqual(PINNED_VERSION, "4.6.4-exp");
+  assert.strictEqual(PINNED_VERSION, "4.6.7");
   assert.strictEqual(installation.version, APP_PACKAGE_VERSION);
   assert.strictEqual(installation.edition, edition);
   const managed = (name: string) => {
@@ -213,7 +214,7 @@ function assertShipped(root: string, edition: Edition, cli: string) {
   const block = managed(policy);
   assert.isNotNull(block, `${policy} holds the managed policy`);
   assert.include(block, `version="${APP_PACKAGE_VERSION}"`);
-  assert.match(block ?? "", /^version: 4\.6\.4-exp$/mu);
+  assert.match(block ?? "", /^version: 4\.6\.7$/mu);
   assert.include(block, `Edition: **${edition}**`);
   assert.isNull(managed(other), `${other} holds no Bridgecode policy`);
   assert.isFalse(NodeFS.existsSync(NodePath.join(root, ".bridgecode/debug")), "debug is off");
@@ -252,8 +253,8 @@ const shippedInstaller = (temp: string) =>
     return { pkg, installer };
   });
 
-it.effect.each(["exp", "claude", "codex"] as const)(
-  "G12.C1 a new %s install is on the shipped 4.6.4-exp method of its edition",
+it.effect.each(["fusion", "claude", "codex"] as const)(
+  "G12.C1 a new %s install is on the shipped 4.6.7 method of its edition",
   (edition) =>
     Effect.gen(function* () {
       const { temp, root } = fixture("bridge-new-");
@@ -265,7 +266,7 @@ it.effect.each(["exp", "claude", "codex"] as const)(
 );
 
 it.effect.each(["exp", "claude", "codex"] as const)(
-  "RT1 G12.C1 the 4.6.1 app's %s install updates to the shipped 4.6.4-exp method of its edition",
+  "RT1 G12.C1 the 4.6.1 app's %s install updates to the shipped 4.6.7 method of its edition",
   (edition) =>
     Effect.gen(function* () {
       const { temp, root } = fixture("bridge-461-");
@@ -278,7 +279,7 @@ it.effect.each(["exp", "claude", "codex"] as const)(
     }),
 );
 
-it.effect("G12.C1 the 4.6.0 app's install updates to the shipped 4.6.4-exp method", () =>
+it.effect("G12.C1 the 4.6.0 app's install updates to the shipped 4.6.7 method", () =>
   Effect.gen(function* () {
     const { temp, root } = fixture("bridge-460-");
     yield* Effect.promise(() => earlierApp(temp, root));
@@ -327,4 +328,75 @@ it.effect("updates an earlier app installation once and preserves all agentic by
     );
     assert.isTrue((JSON.parse(doctor) as { ok: boolean }).ok);
   }),
+);
+
+const history467 = [
+  "186ad37ddb",
+  "993b6b5ac3",
+  "7f36d4f004",
+  "2d4585f571",
+  "7d1c00b5e3",
+  "b3e1ff815d",
+  "3edfcf0dca",
+  "d05fe25fd2",
+  "6db090f107",
+  "61cc73157f",
+  "78d653718a",
+];
+const cases467 = [
+  ...history467.map((revision, index) => ({
+    revision,
+    build: index + 1,
+    edition: "fusion" as const,
+    extensions: ["cheapgpt:cheap"],
+  })),
+  ...(["fusion", "codex", "claude"] as const).flatMap((edition) =>
+    ["", "cheapgpt:cheap", "cheapgpt:cheap-100"].flatMap((cheap) =>
+      ["", "cloop:town", "cloop:high"].map((council) => ({
+        edition,
+        extensions: [cheap, council].filter(Boolean),
+        revision: "",
+        build: 0,
+      })),
+    ),
+  ),
+];
+it.effect.each(cases467)(
+  "G12.C1 preserves project bytes %j",
+  ({ edition, revision, build, extensions }) =>
+    Effect.gen(function* () {
+      const { temp, root } = fixture("bc467-");
+      try {
+        if (revision) {
+          const old = yield* Effect.promise(() => app461(temp, root, "exp", revision));
+          assert.strictEqual(old, "4.6.4-exp-app." + build);
+        }
+        const memory = NodePath.join(root, "agentic");
+        const override = NodePath.join(root, ".bridgecode", "roles.override.json");
+        NodeFS.mkdirSync(memory, { recursive: true });
+        NodeFS.mkdirSync(NodePath.dirname(override), { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(memory, "memory.bin"), Buffer.from([0, 255, 1]));
+        NodeFS.writeFileSync(override, '{ "planner": {"effort":"medium"} }\r\n');
+        const before = snapshot(memory),
+          bytes = NodeFS.readFileSync(override);
+        const { installer, pkg } = yield* shippedInstaller(temp);
+        const result = yield* revision
+          ? installer.open({ projectRoot: root, autoInstall: true })
+          : installer.install({ projectRoot: root, edition, extensions });
+        assert.strictEqual(result.state, "ready", result.notice);
+        assertShipped(root, edition, pkg.cli);
+        assert.strictEqual(pkg.version, "4.6.7-app.12");
+        const metadata = JSON.parse(
+          NodeFS.readFileSync(NodePath.join(root, ".bridgecode/installation.json"), "utf8"),
+        );
+        assert.deepStrictEqual(
+          metadata.extensions.map((x: { id: string }) => x.id).sort(),
+          extensions.map((x) => x.replace(":", "-")).sort(),
+        );
+        assert.deepStrictEqual(NodeFS.readFileSync(override), bytes);
+        assert.deepStrictEqual(snapshot(memory), before);
+      } finally {
+        NodeFS.rmSync(temp, { recursive: true, force: true });
+      }
+    }),
 );

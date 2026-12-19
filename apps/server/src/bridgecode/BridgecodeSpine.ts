@@ -942,6 +942,10 @@ export const DispatchToolInput = Schema.Struct({
   role: Schema.String.annotate({ description: ROLES.join(" | ") }),
   criteria: Schema.Array(Schema.String).annotate({ description: "Criterion IDs in scope." }),
   assignment: Schema.String.annotate({ description: "The assignment, appended to the packet." }),
+  seatKey: Schema.optional(Schema.String).annotate({
+    description: "Original council key when retrying a seat with a fresh requestKey.",
+  }),
+  narrow: Schema.optional(Schema.String),
   requestKey: Schema.String.annotate({
     description: "Stable per launch: a retry with the same key returns the same call.",
   }),
@@ -1121,7 +1125,7 @@ export const makeDispatcher = (ports: DispatchPorts) =>
       ports.step === undefined ? Effect.void : ports.step(name, call);
     if (typeof raw !== "object" || raw === null || Array.isArray(raw))
       return yield* refuse(
-        "bridgecode_dispatch takes {role, criteria, assignment, requestKey, worktree?}",
+        "bridgecode_dispatch takes {role, criteria, assignment, requestKey, seatKey?, narrow?, worktree?}",
       );
     const extra = Object.keys(raw).filter((key) => !DISPATCH_KEYS.has(key));
     if (extra.length > 0)
@@ -1132,7 +1136,8 @@ export const makeDispatcher = (ports: DispatchPorts) =>
       Effect.mapError(
         () =>
           new BridgecodeRefusal({
-            reason: "bridgecode_dispatch takes {role, criteria, assignment, requestKey, worktree?}",
+            reason:
+              "bridgecode_dispatch takes {role, criteria, assignment, requestKey, seatKey?, narrow?, worktree?}",
           }),
       ),
     );
@@ -1162,7 +1167,10 @@ export const makeDispatcher = (ports: DispatchPorts) =>
           "call",
           input.role,
           "--key",
+          input.seatKey ?? input.requestKey,
+          "--app-request",
           input.requestKey,
+          ...(input.narrow ? ["--narrow", input.narrow] : []),
           ...(input.criteria.length ? ["--ids", input.criteria.join(",")] : []),
           ...(independent ? ["--worktree"] : []),
         ]);
@@ -1597,6 +1605,16 @@ export function receiptKeys(stateDir: string): ReceiptKeys {
 }
 
 const TaskState = Schema.Struct({
+  state: Schema.String,
+  issue: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        status: Schema.String,
+        previewT: Schema.optional(Schema.String),
+        sha256: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
   slug: Schema.String,
   questions: Schema.Array(
     Schema.Struct({
@@ -1632,7 +1650,13 @@ function receiptBinding(state: typeof TaskState.Type, digest: string) {
   const questions = state.questions
     .filter((q) => q.answer == null)
     .map((q) => `question:${q.n}@${q.t}`);
-  return { digest, questions };
+  return {
+    digest,
+    questions,
+    ...(state.issue?.status === "previewed"
+      ? { preview: state.issue.previewT, sha256: state.issue.sha256 }
+      : {}),
+  };
 }
 
 export const receiptPayload = (
@@ -1702,17 +1726,24 @@ export const signUserReply = Effect.fn("BridgecodeSpine.signUserReply")(function
   const projectRoot = rootProject(input.threadId);
   if (projectRoot === undefined || input.text.trim() === "") return null;
   const task = yield* branchTask(projectRoot);
-  if (task === null) return null;
-  const { slug } = task;
-  const state = readJson(decodeTaskState, task.file);
-  if (state === null) return null;
+  const tasks = NodePath.join(projectRoot, "agentic", "tasks");
+  if (!NodeFS.existsSync(tasks)) return null;
+  const targets = NodeFS.readdirSync(tasks).flatMap((slug) => {
+    const state = readJson(decodeTaskState, NodePath.join(tasks, slug, "state.json"));
+    if (!state || state.slug !== slug) return [];
+    if (["DONE", "STOPPED"].includes(state.state)) {
+      if (!["previewed", "declined"].includes(state.issue?.status ?? "")) return [];
+    } else if (slug !== task?.slug) return [];
+    return [state];
+  });
+  if (!targets.length) return null;
   const nonce = NodeCrypto.randomUUID();
   const id = NodeCrypto.createHash("sha256")
     .update(nonce)
     .update(input.text)
     .digest("hex")
     .slice(0, 16);
-  const binding = receiptBinding(state, id);
+
   const candidate = null;
   const turn = yield* runProcess(
     process.execPath,
@@ -1723,18 +1754,23 @@ export const signUserReply = Effect.fn("BridgecodeSpine.signUserReply")(function
   if (turn.status !== 0) return null;
   const keys = receiptKeys(input.stateDir);
   const text = input.text.slice(0, 20000);
-  const sig = NodeCrypto.sign(
-    null,
-    receiptPayload(slug, binding, candidate, text),
-    keys.privateKey,
-  );
-  writeJsonFile(NodePath.join(projectRoot, "temporary", slug, "receipts", `${id}.json`), {
-    task: slug,
-    binding,
-    candidate,
-    text,
-    sig: sig.toString("base64"),
-  });
+  for (const state of targets) {
+    if (state.issue?.status === "declined") continue;
+    const slug = state.slug;
+    const binding = receiptBinding(state, id);
+    const sig = NodeCrypto.sign(
+      null,
+      receiptPayload(slug, binding, candidate, text),
+      keys.privateKey,
+    );
+    writeJsonFile(NodePath.join(projectRoot, "temporary", slug, "receipts", `${id}.json`), {
+      task: slug,
+      binding,
+      candidate,
+      text,
+      sig: sig.toString("base64"),
+    });
+  }
   if (input.messageId !== undefined) finishTurnStatus(input.messageId, turn.stdout.trim());
   return id;
 });
@@ -1772,7 +1808,7 @@ export type InstallNotice = {
 
 export type InstallChoice = {
   readonly projectRoot: string;
-  readonly edition?: "exp" | "claude" | "codex";
+  readonly edition?: "exp" | "fusion" | "claude" | "codex";
   readonly extensions?: ReadonlyArray<string>;
 };
 export type EngineReport = {
@@ -2288,7 +2324,7 @@ export const makeInstaller = (input: {
       return yield* run(root, [
         "install",
         "--edition",
-        "exp",
+        "fusion",
         "--extension",
         "cheapgpt:cheap",
         "--no-hooks",
@@ -2297,7 +2333,7 @@ export const makeInstaller = (input: {
     return {
       open: ({ projectRoot, autoInstall }) =>
         locked(projectRoot, (root) => check(root, autoInstall)),
-      install: ({ projectRoot, edition = "exp", extensions = ["cheapgpt:cheap"] }) =>
+      install: ({ projectRoot, edition = "fusion", extensions = ["cheapgpt:cheap"] }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
             if (installedVersion(root) === APP_PACKAGE_VERSION) return yield* doctor(root);
@@ -2336,7 +2372,7 @@ export const makeInstaller = (input: {
             const repaired = yield* run(root, [
               "install",
               "--edition",
-              metadata?.edition ?? "exp",
+              metadata?.edition ?? "fusion",
               ...(extensions.length
                 ? extensions.flatMap((x) => ["--extension", x])
                 : ["--no-extensions"]),
@@ -2397,7 +2433,9 @@ export const makeInstaller = (input: {
                   spawn:
                     data?.edition === "codex"
                       ? "spawn_agent"
-                      : data?.edition === "claude" || data?.edition === "exp"
+                      : data?.edition === "claude" ||
+                          data?.edition === "fusion" ||
+                          data?.edition === "exp"
                         ? "Agent tool"
                         : "native",
                   context: "fresh",
@@ -2429,7 +2467,9 @@ export const makeInstaller = (input: {
                   spawn:
                     data.edition === "codex"
                       ? "spawn_agent"
-                      : data.edition === "claude" || data.edition === "exp"
+                      : data.edition === "claude" ||
+                          data.edition === "fusion" ||
+                          data.edition === "exp"
                         ? "Agent tool"
                         : "native",
                   context: "fresh",
@@ -2448,14 +2488,14 @@ export const makeInstaller = (input: {
         return {
           installedVersion: metadata?.version ?? null,
           bundledVersion: APP_PACKAGE_VERSION,
-          edition: metadata?.edition ?? null,
+          edition: metadata?.edition === "exp" ? "fusion" : (metadata?.edition ?? null),
           extensions: (metadata?.extensions ?? []).map((entry) => entry.id),
           roles,
           doctor,
           tasks: tasks?.stdout ?? "",
         };
       }),
-      changeChoice: ({ projectRoot, edition = "exp", extensions = ["cheapgpt:cheap"], fates }) =>
+      changeChoice: ({ projectRoot, edition = "fusion", extensions = ["cheapgpt:cheap"], fates }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
             const metadata = choiceMetadata(root);
@@ -2463,9 +2503,12 @@ export const makeInstaller = (input: {
               return failure(
                 "Bridgecode is not installed or its installation record is unreadable.",
               );
+            const sameEdition =
+              (metadata.edition === "exp" ? "fusion" : metadata.edition) ===
+              (edition === "exp" ? "fusion" : edition);
             const current = (metadata.extensions ?? []).map((entry) => entry.id).sort();
             if (
-              metadata.edition === edition &&
+              sameEdition &&
               current.join("\0") ===
                 extensions
                   .map((x) => x.replace(":", "-"))
@@ -2475,7 +2518,7 @@ export const makeInstaller = (input: {
               return yield* doctor(root);
             const resolution = yield* resolveTasks(root, fates, true);
             if (resolution.notice !== null) return resolution.notice;
-            if (metadata.edition !== edition) {
+            if (!sameEdition) {
               const removed = yield* cli(root, "uninstall");
               if (removed.status !== 0)
                 return failure(

@@ -32,7 +32,7 @@ const engineRoles = (root: string): Record<string, string> => {
     }
   return roles;
 };
-it.effect.each(["exp", "claude", "codex"] as const)(
+it.effect.each(["fusion", "claude", "codex"] as const)(
   "G9.C3 every %s profile combination assigns its claimed rows, as the engine merges them",
   (edition) =>
     Effect.gen(function* () {

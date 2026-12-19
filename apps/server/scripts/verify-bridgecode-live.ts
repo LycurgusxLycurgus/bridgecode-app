@@ -53,7 +53,7 @@ const rootDriver = values.root === "codex" ? "codex" : "claudeAgent";
 const installOnly = values["install-only"] === true;
 const noGit = values["no-git"] === true;
 // The Claude root's project takes the default choice; the Codex root's is Codex only.
-const edition = values.root === "codex" ? "codex" : "exp";
+const edition = values.root === "codex" ? "codex" : "fusion";
 const repo = NodePath.resolve(import.meta.dirname, "../../..");
 // The project and the app home live outside the repository, so no instruction file of this
 // repository reaches the root; the record is written to --out.

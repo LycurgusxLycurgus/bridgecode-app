@@ -39,12 +39,12 @@ const codexProject = Effect.fn("codexRoot.project")(function* () {
   return root;
 });
 
-it.effect("G6.C1 a Codex-only install holds the 4.6.4-exp policy once, in AGENTS.md", () =>
+it.effect("G6.C1 a Codex-only install holds the 4.6.7 policy once, in AGENTS.md", () =>
   Effect.gen(function* () {
     const root = yield* codexProject();
     const agents = NodeFS.readFileSync(NodePath.join(root, "AGENTS.md"), "utf8");
     assert.strictEqual(agents.split("bridgecode:managed:start").length - 1, 1);
-    assert.match(agents, /<!-- bridgecode:managed:start version="4\.6\.4-exp-app\.\d+"/u);
+    assert.match(agents, /<!-- bridgecode:managed:start version="4\.6\.7-app\.\d+"/u);
     assert.isFalse(NodeFS.existsSync(NodePath.join(root, "CLAUDE.md")));
   }),
 );

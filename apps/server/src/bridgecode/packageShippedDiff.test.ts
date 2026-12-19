@@ -46,6 +46,7 @@ const expectedEngineLabels = [
   "identity: session log name",
   "identity: held",
   "answer: signed only",
+  "issue: signed reply",
   "answer: once",
   "git paths relative to the folder",
   "packet: one-block, vetoes, reply format",
@@ -138,7 +139,7 @@ const substitutions = new Set([
   "src/install.mjs",
   "src/verification.mjs",
   "package.json",
-  ...(["exp", "claude", "codex"] as const).flatMap((edition) => [
+  ...(["fusion", "claude", "codex"] as const).flatMap((edition) => [
     `editions/${edition}/${edition === "codex" ? "AGENTS.md" : "CLAUDE.md"}`,
     `editions/${edition}/README_HUMAN.txt`,
   ]),

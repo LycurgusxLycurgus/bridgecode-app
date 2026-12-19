@@ -41,6 +41,7 @@ import * as AppPackage from "./appPackage.ts";
 import * as Lifecycle from "../serverLifecycleEvents.ts";
 
 // The pinned Bridgecode 4.6.0 package the app bundles; the desktop build ships it as resources/bridgecode.
+const issueSink = process.env.BRIDGECODE_ISSUE_SINK;
 const PACKAGE_ROOT = process.env.BRIDGECODE_PACKAGE_ROOT ?? "";
 const HAS_PACKAGE = NodeFS.existsSync(NodePath.join(PACKAGE_ROOT, "engine", "engine.mjs"));
 
@@ -289,6 +290,11 @@ const codexInstance = (instanceId: string, signedIn = true): Spine.CatalogInstan
       names: ["gpt-6-luna", "GPT-6 Luna"],
       effort: { optionId: "reasoningEffort", values: EFFORTS },
     },
+    ...["gpt-6.1-sol", "gpt-6-astra"].map((id) => ({
+      id,
+      names: [id],
+      effort: { optionId: "reasoningEffort", values: EFFORTS },
+    })),
   ],
 });
 const claudeInstance = (instanceId = "claudeAgent"): Spine.CatalogInstance => ({
@@ -296,9 +302,14 @@ const claudeInstance = (instanceId = "claudeAgent"): Spine.CatalogInstance => ({
   driver: "claudeAgent",
   signedIn: true,
   models: [
+    ...["Sonnet", "Haiku"].map((name) => ({
+      id: "claude-" + name.toLowerCase() + "-5-5",
+      names: [name + " 5.5", "Claude " + name + " 5.5"],
+      effort: { optionId: "effort", values: EFFORTS },
+    })),
     {
       id: "claude-opus-5-5",
-      names: ["claude-opus-5-5", "Claude Opus 5.5"],
+      names: ["claude-opus-5-5", "Claude Opus 5.5", "Opus 5.5"],
       effort: { optionId: "effort", values: EFFORTS },
     },
     {
@@ -782,8 +793,23 @@ describe.skipIf(!HAS_PACKAGE)(
           NodeFS.writeFileSync(file, original);
           p.ok("advance", "LOOP");
           // the engine holds no signing key; it verifies with the public key outside engine/
+          const noPrivateKey = (file: string) =>
+            assert.notMatch(
+              NodeFS.readFileSync(file, "utf8"),
+              /^-----BEGIN ([A-Z ]*PRIVATE KEY)-----\r?\n(?:[A-Za-z0-9+/]+=*\r?\n)+-----END \1-----\r?$/mu,
+              file,
+            );
           for (const f of listTree(NodePath.join(p.root, ".bridgecode", "engine")).keys())
-            assert.notInclude(NodeFS.readFileSync(f, "utf8"), "PRIVATE KEY", f);
+            noPrivateKey(f);
+          const negative = NodePath.join(BASE, "negative.pem");
+          NodeFS.writeFileSync(
+            negative,
+            NodeCrypto.generateKeyPairSync("ed25519").privateKey.export({
+              type: "pkcs8",
+              format: "pem",
+            }),
+          );
+          assert.throws(() => noPrivateKey(negative), /negative\.pem/u);
         }),
     );
 
@@ -860,6 +886,7 @@ describe.skipIf(!HAS_PACKAGE)(
       Effect.gen(function* () {
         const p = yield* installed("packet-contract");
         walkToQuestion(p);
+        yield* toLoop(p, "packet-contract");
         const packet = (role: string) => {
           const out = p.ok("call", role);
           const id = /call ([0-9a-f]+) \(/u.exec(out)?.[1];
@@ -1724,7 +1751,7 @@ describe.skipIf(!HAS_PACKAGE)(
         "--project",
         payloadDir,
         "--edition",
-        "exp",
+        "fusion",
         "--extension",
         "cheapgpt:cheap",
         "--no-hooks",
@@ -1767,7 +1794,7 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
           "builder-dynamic": { model: "gpt-6.1-terra", effort: "medium" },
           "builder-mechanical": { model: "gpt-6-luna", effort: "max" },
           planner: { model: "Opus 5.5", effort: "xhigh" },
-          reviewer: { model: "Opus 5.5", effort: "medium" },
+          reviewer: { model: "Sonnet 5.5", effort: "medium" },
           "loop-breaker": { model: "Opus 5.5", effort: "xhigh" },
           explorer: { model: "root", effort: "root" },
         }
@@ -1775,7 +1802,7 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
           "builder-dynamic": { model: "gpt-6.1-terra", effort: "max" },
           "builder-mechanical": { model: "gpt-6-luna", effort: "max" },
           planner: { model: "Fable 5.1", effort: "xhigh" },
-          reviewer: { model: "Opus 5.5", effort: "medium" },
+          reviewer: { model: "Sonnet 5.5", effort: "medium" },
           "loop-breaker": { model: "Fable 5.1", effort: "xhigh" },
           explorer: { model: "root", effort: "root" },
         };
@@ -1785,6 +1812,11 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
       ...claudeInstance(),
       // the instance advertises its own ids; the profile names the models by display name
       models: [
+        {
+          id: "claude-sonnet-5-5",
+          names: ["Sonnet 5.5", "claude-sonnet-5-5"],
+          effort: { optionId: "effort", values: EFFORTS },
+        },
         {
           id: "claude-opus-5-5",
           names: ["claude-opus-5-5", "Opus 5.5"],
@@ -1855,9 +1887,11 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
             const model =
               row.model === "root"
                 ? "claude-opus-5-5"
-                : row.model === "Opus 5.5"
-                  ? "claude-opus-5-5"
-                  : "claude-fable-5-1";
+                : row.model === "Sonnet 5.5"
+                  ? "claude-sonnet-5-5"
+                  : row.model === "Opus 5.5"
+                    ? "claude-opus-5-5"
+                    : "claude-fable-5-1";
             assert.deepStrictEqual([options.model, options.effort], [model, expectedEffort], role);
             assert.strictEqual(selection.providerInstanceId, "claudeAgent");
           }
@@ -2728,7 +2762,7 @@ require("node:module").syncBuiltinESMExports();
       payload.cli,
       "install",
       "--edition",
-      "exp",
+      "fusion",
       "--extension",
       "cheapgpt:cheap",
       "--no-hooks",
@@ -2782,3 +2816,175 @@ require("node:module").syncBuiltinESMExports();
     assert.isTrue((readJsonOf(doctor.out) as { ok: boolean }).ok);
   }).pipe(Effect.provide(Lifecycle.layer)),
 );
+
+describe.skipIf(!HAS_PACKAGE)("4.6.7 integration", () => {
+  it.effect.each(["planner", "reviewer"] as const)("G3.C15 %s retries and replays", (role) =>
+    Effect.gen(function* () {
+      const p = makeProject("seats");
+      const { installer } = yield* sharedInstaller;
+      const result = yield* installer.install({
+        projectRoot: p.root,
+        edition: "fusion",
+        extensions: ["cloop:town"],
+      });
+      assert.strictEqual(result.state, "ready", result.notice);
+      p.write("agentic/rubric.md", EMPTY_RUBRIC);
+      p.commit("install");
+      walkToQuestion(p);
+      const root = { threadId: "seat-" + role, projectRoot: p.root, selection: ROOT_SELECTION };
+      Spine.bridgecodeRootFor({
+        threadId: root.threadId,
+        cwd: p.root,
+        delegated: false,
+        worktreePath: null,
+      });
+      const t3 = fakeT3();
+      const narrow = "Does the new zero-input run prove the boundary?";
+      if (role === "reviewer") {
+        const state = p.state() as Record<string, unknown>;
+        p.write(
+          "agentic/tasks/demo/state.json",
+          toJson({
+            ...state,
+            state: "GATE",
+            gate: { disputed: { ids: ["G1.C1"], t: "2026-01-01" } },
+            runs: [{ t: "2026-01-02", goal: "G1", ids: ["G1.C1"] }],
+          }),
+        );
+      }
+      for (const seatKey of ["A", "B"]) {
+        for (const requestKey of [seatKey, seatKey + "-retry"]) {
+          const input = request(role, requestKey, {
+            seatKey,
+            ...(role === "reviewer" ? { narrow } : {}),
+          });
+          const first = yield* t3.dispatch(root, input);
+          assert.strictEqual(first.status, "launched", first.reason ?? "");
+          const replay = yield* t3.dispatch(root, input);
+          assert.strictEqual(replay.childThreadId, first.childThreadId);
+          const packet = NodeFS.readFileSync(
+            NodePath.join(p.root, "temporary/demo/runs", first.call, "packet.md"),
+            "utf8",
+          );
+          assert.include(packet, input.assignment);
+          if (role === "reviewer") assert.include(packet, narrow);
+        }
+        assert.strictEqual(callsWithKey(p, seatKey), 2);
+      }
+      assert.strictEqual(t3.children.size, 4);
+      assert.lengthOf(t3.launches, 4);
+    }),
+  );
+  it.effect.each(["DONE", "STOPPED"])("G12.C3 %s signed report", (state) =>
+    Effect.gen(function* () {
+      const p = yield* installed("issue");
+      const threadId = "report-" + state;
+      Spine.bridgecodeRootFor({ threadId, cwd: p.root, delegated: false, worktreePath: null });
+      const sign = (text: string) => Spine.signUserReply({ stateDir: STATE_DIR, threadId, text });
+      p.ok("init", "KNOWN_SOLUTION", "demo", "page title");
+      p.ok(
+        "debug",
+        "record",
+        "--symptom",
+        "status kept naming a closed goal after amend",
+        "--reproduce",
+        "amend G1.C1 then status",
+        "--cause",
+        "the engine's goal cache is not reset by amend",
+        "--where",
+        "method",
+        "--scope",
+        "universal",
+        "--fixed",
+        "no",
+        "--test",
+        "no",
+      );
+      p.write("agentic/tasks/demo/state.json", toJson({ ...(p.state() as object), state }));
+      assert.strictEqual(p.git("checkout", "-q", "main").code, 0);
+      const n = Number(p.ok("issue", "draft").match(/#(\d+) \[method record\]/u)?.[1]);
+      const f = {
+        transferable: true,
+        judgment: "any project that amends a criterion meets it",
+        title: "status names a goal amend closed",
+        goal: "status lists the goals due after an amend",
+        evidence: [n],
+        sequence: [
+          {
+            action: "amend a criterion, then run status",
+            expected: "the amended goal is due",
+            observed: "the old goal stays listed",
+          },
+        ],
+        cause: {
+          supported: "amend does not reset the goal cache",
+          evidence: [n],
+          uncertainty: "whether recipe changes share it",
+        },
+        remedy: {
+          change: "rerun status after a fresh run",
+          proof: "the list matched after the rerun",
+        },
+        condition: "any amend of a criterion with a recipe",
+        regression: {
+          check: "amend then status lists the amended goal",
+          before: "the old goal",
+          after: "the amended goal",
+        },
+        attribution: {
+          owner: "asked for the report",
+          agents: "recorded the failure during the work",
+        },
+      };
+
+      p.write("temporary/demo/finding.json", toJson(f));
+      p.ok("issue", "draft", "--file", "temporary/demo/finding.json");
+      const sink = "temporary/issue-sink.mjs";
+      NodeFS.copyFileSync(
+        issueSink ?? NodePath.join(PACKAGE_ROOT, "test/fixtures/issue-sink.mjs"),
+        NodePath.join(p.root, sink),
+      );
+      const issues = NodePath.join(p.root, "sink-out/issues");
+      const list = () => (NodeFS.existsSync(issues) ? NodeFS.readdirSync(issues) : []);
+      p.ok("issue", "preview");
+      assert.deepStrictEqual(list(), []);
+      p.write(
+        ".bridgecode/report-sink.json",
+        toJson({
+          command: [
+            "node",
+            sink,
+            "submit",
+            "--sink",
+            "sink-out",
+            "--consent",
+            "temporary/report-consent.json",
+          ],
+          preview: ["node", sink, "preview"],
+        }),
+      );
+      p.ok("issue", "preview");
+      assert.strictEqual(p.engine(["turn"], "unsigned").code, 0);
+      for (const action of ["consent", "decline"])
+        p.refused(/not signed/, "issue", action, "--quote", "unsigned");
+      assert.isNotNull(yield* sign("yes"));
+      assert.isNotNull(yield* sign("decline"));
+      p.refused(/latest turn/, "issue", "consent", "--quote", "yes");
+      p.ok("issue", "decline", "--quote", "decline");
+      assert.deepStrictEqual(list(), []);
+      yield* sign("preview again");
+      p.ok("issue", "preview", "--request", "preview again");
+      const file = field(field(p.state(), "issue"), "file");
+      const bytes = NodeFS.readFileSync(NodePath.join(p.root, String(file)));
+      const digest = yield* sign("yes, send it");
+      assert.isTrue(
+        NodeFS.existsSync(NodePath.join(p.root, "temporary/demo/receipts", digest + ".json")),
+      );
+      p.ok("issue", "consent", "--quote", "yes, send it");
+      p.ok("issue", "submit");
+      p.refused(/already submitted/, "issue", "submit");
+      assert.deepStrictEqual(list(), ["001.json", "001.md"]);
+      assert.deepStrictEqual(NodeFS.readFileSync(NodePath.join(issues, "001.md")), bytes);
+    }),
+  );
+});

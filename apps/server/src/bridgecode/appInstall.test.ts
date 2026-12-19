@@ -32,7 +32,7 @@ it.effect.skipIf(!NodeFS.existsSync(NodePath.join(pinned, "package.json")))(
         "--project",
         terminal,
         "--edition",
-        "exp",
+        "fusion",
         "--no-hooks",
         "--json",
       ]);

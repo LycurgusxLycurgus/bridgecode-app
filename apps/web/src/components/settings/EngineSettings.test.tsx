@@ -8,28 +8,32 @@ vi.mock("gt-react", async (original) => ({
 }));
 
 describe("Engine report", () => {
-  it("G10.C1 renders every value of the server report", () => {
-    const report = {
-      installedVersion: "4.6.0-app.1",
-      bundledVersion: "4.6.1-app.1",
-      edition: "exp",
-      extensions: ["cheapgpt-cheap"],
-      roles: { reviewer: [{ model: "example-model", effort: "high", source: "core+override" }] },
-      doctor: { ok: false, checks: [{ detail: "example failure" }] },
-      tasks: "BRIDGECODE demo (4.6.4-exp): KNOWN_SOLUTION · DEFINE",
-    };
-    const html = renderToStaticMarkup(<EngineReportView report={report} />);
-    for (const value of [
-      report.installedVersion,
-      report.bundledVersion,
-      report.edition,
-      report.extensions[0],
-      "example-model",
-      "high",
-      "core+override",
-      "example failure",
-      report.tasks,
-    ])
-      expect(html).toContain(value);
-  });
+  it.each(["fusion", "exp"])(
+    "G10.C2 %s G10.C1 renders every value of the server report",
+    (edition) => {
+      const report = {
+        installedVersion: "4.6.0-app.1",
+        bundledVersion: "4.6.1-app.1",
+        edition,
+        extensions: ["cheapgpt-cheap"],
+        roles: { reviewer: [{ model: "example-model", effort: "high", source: "core+override" }] },
+        doctor: { ok: false, checks: [{ detail: "example failure" }] },
+        tasks: "BRIDGECODE demo (4.6.7): KNOWN_SOLUTION · DEFINE",
+      };
+      const html = renderToStaticMarkup(<EngineReportView report={report} />);
+      expect(html).not.toMatch(/\bexp\b/i);
+      for (const value of [
+        report.installedVersion,
+        report.bundledVersion,
+        "Fusion",
+        report.extensions[0],
+        "example-model",
+        "high",
+        "core+override",
+        "example failure",
+        report.tasks,
+      ])
+        expect(html).toContain(value);
+    },
+  );
 });

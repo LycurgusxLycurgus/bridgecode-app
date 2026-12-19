@@ -9,9 +9,9 @@ import * as Schema from "effect/Schema";
  * The method the app ships: the pinned Bridgecode package with the app's named substitutions
  * (G2.C1), installed into projects through the package's own CLI.
  */
-export const PINNED_VERSION = "4.6.4-exp";
+export const PINNED_VERSION = "4.6.7";
 /** Bumped whenever a substitution changes; an older app build's projects update through its snapshot. */
-const OVERLAY_BUILD = 11;
+const OVERLAY_BUILD = 12;
 export const APP_PACKAGE_VERSION = `${PINNED_VERSION}-app.${OVERLAY_BUILD}`;
 const APP_SPAWN = "app";
 export const APP_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[a-z]+)?-app\.\d+$/u;
@@ -73,17 +73,18 @@ const APP_HELPERS = js`  function appRecord(s, id) { const t = readText(path.joi
     }
     return c.requested.model !== 'root' && got.model && normModel(got.model) !== normModel(c.requested.model) ? \`\${id} ran \${got.model} (\${got.how}); roles assign \${c.requested.model}: call again with the assigned model\` : null;
   }
-  function printAppCall(s, id) { const c = s.calls[id], run = path.join(files(s.slug).tmp, 'runs', id); console.log(\`call \${id} (\${c.role}) at \${c.best.slice(0, 7)} over \${c.ids.join(', ')}\n\` + JSON.stringify({ call: id, role: c.role, packet: path.join(run, 'packet.md'), worktree: c.worktree, return: path.join(run, 'out.md'), model: c.requested.model, effort: c.requested.effort, commit: c.best, redispatched: null })); }
+  function printAppCall(s, id) { const c = s.calls[id], run = path.join(files(s.slug).tmp, 'runs', id); console.log(\`call \${id} (\${c.role}\${c.seat ? ", seat " + c.seat : ""}) at \${c.best.slice(0, 7)} over \${c.ids.join(', ')}\nspawn: app: model \${c.requested.model}, effort \${c.requested.effort}, fresh context\n\` + JSON.stringify({ call: id, role: c.role, packet: path.join(run, 'packet.md'), worktree: c.worktree, return: path.join(run, 'out.md'), model: c.requested.model, effort: c.requested.effort, commit: c.best, redispatched: null })); }
   const RECEIPT_KEY = path.join(HERE, '..', 'receipt-key.pem'); // the app's public key, outside engine/; the engine holds no signing key
   function signedPrompt(s, q, l, quote, norm) {
     const key = readText(RECEIPT_KEY), t = /^[0-9a-f]{16}$/.test(l.digest || '') ? readText(path.join(files(s.slug).tmp, 'receipts', l.digest + '.json')) : null; if (!key || t === null) return false;
     let r; try { r = JSON.parse(t); } catch { return false; }
     if (!r || r.task !== s.slug || r.text !== l.text) return false;
-    const question = \`question:\${q.n}@\${q.t}\`;
+    if (q) { const question = \`question:\${q.n}@\${q.t}\`;
     if (typeof r.binding === 'string') { // Pre-upgrade receipts signed one question and used the text digest.
       if (r.binding !== question || l.digest !== sha256(r.text).slice(0, 16)) return false;
-    } else if (r.binding?.digest !== l.digest || !Array.isArray(r.binding.questions) || !r.binding.questions.includes(question)) return false;
+    } else if (r.binding?.digest !== l.digest || !Array.isArray(r.binding.questions) || !r.binding.questions.includes(question)) return false; } else if (r.binding?.digest !== l.digest || r.binding.preview !== s.issue.previewT || r.binding.sha256 !== s.issue.sha256) return false;
     try { if (!crypto.verify(null, Buffer.from(JSON.stringify([r.task, r.binding, r.candidate ?? null, r.text])), key, Buffer.from(String(r.sig), 'base64'))) return false; } catch { return false; }
+    if (!q) return true;
     const text = norm(r.text), words = norm(quote);
     const used = s.questions.filter((x) => x.digest === l.digest).map((x) => {
       const prior = norm(x.quote), start = x.quoteStart ?? text.indexOf(prior); // Older answers have no offset.
@@ -113,6 +114,7 @@ const ENGINE_PATCH_CRITERIA: Readonly<Record<string, string>> = {
   "identity: session log name": "G3.C6",
   "identity: held": "G3.C8",
   "answer: signed only": "G4.C1",
+  "issue: signed reply": "G12.C3",
   "answer: once": "G4.C1",
   "git paths relative to the folder": "G3.C3",
   "packet: one-block, vetoes, reply format": "G1.C8",
@@ -154,14 +156,19 @@ export function enginePatches(
   patch("identity: session log name", "how: 'codex exec session log'", "how: 'codex session log'");
   patch(
     "identity: held",
-    "    const who = identity(s, id); c.identity = who; c.judged = now();\n    if (c.requested.model !== 'root' && who.model && normModel(who.model) !== normModel(c.requested.model)) die(`${id} ran ${who.model} (${who.how}); roles assign ${c.requested.model}: call again with the assigned model`);",
-    "    const held = identityProblem(s, id); if (held) die(held);\n    const who = c.identity; c.judged = now();",
+    "    const who = identity(s, id); c.identity = who; c.judged = now(); let disputed = [];\n    if (c.requested.model !== 'root' && who.model && normModel(who.model) !== normModel(c.requested.model)) die(`${id} ran ${who.model} (${who.how}); roles assign ${c.requested.model}: call again with the assigned model`);",
+    "    const held = identityProblem(s, id); if (held) die(held);\n    const who = c.identity; c.judged = now(); let disputed = [];",
   );
   // Only a prompt the app signed from the user's own message, bound to this question, is the user's answer.
   patch(
     "answer: signed only",
     ".filter((l) => l.ev === 'prompt' && l.t > q.t && !HARNESS_PROMPT.test(l.text || '')).find((p) => norm(p.text || '').includes(norm(quote)));\n      if (!hit) die(`no prompt of the user after question ${n} holds those words; quote them verbatim`);",
     ".find((l) => l.ev === 'prompt' && l.t > q.t && !HARNESS_PROMPT.test(l.text || '') && norm(quote) && norm(l.text || '').includes(norm(quote)) && signedPrompt(s, q, l, quote, norm));\n      if (q.answer) die(`question ${n} is answered; ask it again as a new question`);\n      if (!hit) die(`no reply the app signed from the user's own message after question ${n} holds those words; quote them verbatim`);",
+  );
+  patch(
+    "issue: signed reply",
+    "    if (ws(last.text) !== ws(quote))",
+    "    if (!signedPrompt(s, null, last)) die('the latest reply is not signed for this preview');\n    if (ws(last.text) !== ws(quote))",
   );
   patch(
     "answer: once",
@@ -180,13 +187,13 @@ export function enginePatches(
   );
   patch(
     "call: request key",
-    "      const s = load(), role = a.shift(), wt = flag('--worktree'), key = opt('--key'); let ids = list(opt('--ids'));",
-    "      const s = load(), role = a.shift(), wt = flag('--worktree'), key = opt('--key'); let ids = list(opt('--ids'));\n      if (key) { const hit = Object.keys(s.calls).find((x) => s.calls[x].key === key); if (hit) return printAppCall(s, hit); }",
+    "      const s = load(), role = a.shift(), wt = flag('--worktree'), narrow = opt('--narrow'); let key = opt('--key'), ids = list(opt('--ids'));",
+    "      const s = load(), role = a.shift(), wt = flag('--worktree'), narrow = opt('--narrow'); let key = opt('--key'), ids = list(opt('--ids'));\n      const request = opt('--app-request'); if (request) { const hit = Object.keys(s.calls).find(x => s.calls[x].request === request); if (hit) return printAppCall(s, hit); }",
   );
   patch(
     "call: app launch",
-    s.slice(s.indexOf("      const spawn = /codex/i.test(row.spawn"), s.indexOf("    check() {")),
-    "      return printAppCall(s, id);\n    },\n",
+    s.slice(s.indexOf("      save(s, { ev: 'call', id, role"), s.indexOf("    check() {")),
+    "      s.calls[id].request = request;\n      save(s, { ev: 'call', id, role, ids, worktree: !!worktree });\n      if (note) console.log(note);\n      if (kitN) console.log(`One agent for this call (kit call ${kitN}); another reviewer is its own call, with --key so it does not replace this one.`);\n      return printAppCall(s, id);\n    },\n",
   );
   return patches;
 }
@@ -206,13 +213,14 @@ function patchEngineSource(
 
 // ── Editions, cards, roles, readme ────────────────────────────────────────────
 
-type Edition = "exp" | "claude" | "codex";
-const EDITIONS: ReadonlyArray<Edition> = ["exp", "claude", "codex"];
+type Edition = "fusion" | "claude" | "codex";
+const EDITIONS: ReadonlyArray<Edition> = ["fusion", "claude", "codex"];
 const instructionFile = (edition: Edition): string =>
   edition === "codex" ? "AGENTS.md" : "CLAUDE.md";
 
 const APP_EDITION_LINE: Readonly<Record<Edition, string>> = {
-  exp: "Edition: **exp** (experimental). Root: a Claude session in the Bridgecode app. This policy is the project's `CLAUDE.md`, which the app delivers at the start of every session and again after compaction, and the app adds the engine's status line every turn. Without an extension it behaves exactly like the claude edition; extensions may assign roles to Codex models, which the app launches natively. Never write Bridgecode text into `AGENTS.md`: the Codex children the app launches would load it as their own policy.",
+  fusion:
+    "Edition: **fusion**. Root: a Claude session in the Bridgecode app. This policy is the project's `CLAUDE.md`, which the app delivers at the start of every session and again after compaction, and the app adds the engine's status line every turn. Without an extension it behaves exactly like the claude edition; extensions may assign roles to Codex models, which the app launches natively. Never write Bridgecode text into `AGENTS.md`: the Codex children the app launches would load it as their own policy.",
   claude:
     "Edition: **claude**. Root: a Claude session in the Bridgecode app. This policy is the project's `CLAUDE.md`, which the app delivers at the start of every session and again after compaction, and the app adds the engine's status line every turn.",
   codex:
@@ -220,7 +228,7 @@ const APP_EDITION_LINE: Readonly<Record<Edition, string>> = {
 };
 
 const APP_INVOCATION =
-  "Launch every engine call with the `bridgecode_dispatch` tool, giving the role, the criterion IDs in scope, the assignment and a request key (a retry with the same key returns the same call); the tool makes the engine's call itself, so never run `call` for it. The app launches the child natively on the provider, model and effort the call names, in the project checkout; set `worktree: true` only when the work needs independence (parallel writers, or a read-only reviewer while you keep editing), and the engine creates and names a worktree for that call. The app saves the child's final reply as the call's `out.md` when it finishes. Any other delegation, such as a review by a model the user names, goes through the app's `delegate_task` tool on that model and effort. Never start an agent any other way: no shell command, script or native sub-agent tool.";
+  "Launch every engine call with the `bridgecode_dispatch` tool, giving the role, the criterion IDs in scope, the assignment and a request key (replay the same requestKey only for transport recovery. To retry an unfinished council seat use its original seatKey and a fresh requestKey. Pass narrow for the contested point and new evidence); the tool makes the engine's call itself, so never run `call` for it. The app launches the child natively on the provider, model and effort the call names, in the project checkout; set `worktree: true` only when the work needs independence (parallel writers, or a read-only reviewer while you keep editing), and the engine creates and names a worktree for that call. The app saves the child's final reply as the call's `out.md` when it finishes. Any other delegation, such as a review by a model the user names, goes through the app's `delegate_task` tool on that model and effort. Never start an agent any other way: no shell command, script or native sub-agent tool.";
 
 /** Replaces the text from `start` up to, not including, `end`; both anchors appear once. */
 const replaceBetween = (
@@ -321,8 +329,8 @@ function patchExtensionsSource(source: string): string {
   let s = replaceOnce(
     source,
     "roles: the app launch form",
-    'const SPAWNS = { codex: ["spawn_agent"], claude: ["Agent tool"], exp: ["Agent tool", "codex exec"] };',
-    `const SPAWNS = { codex: ["spawn_agent", "${APP_SPAWN}"], claude: ["Agent tool", "${APP_SPAWN}"], exp: ["Agent tool", "${APP_SPAWN}"] };`,
+    'const SPAWNS = { codex: ["spawn_agent"], claude: ["Agent tool"], fusion: ["Agent tool", "codex exec"] };',
+    `const SPAWNS = { codex: ["spawn_agent", "${APP_SPAWN}"], claude: ["Agent tool", "${APP_SPAWN}"], fusion: ["Agent tool", "${APP_SPAWN}"] };`,
   );
   s = replaceOnce(
     s,
@@ -377,7 +385,7 @@ function patchHooksSource(source: string): string {
   return replaceLine(
     s,
     "hooks: comment",
-    "// Merge Bridgecode's hook entries and, under exp, the shared codex exec permission into one config file.",
+    "// Merge Bridgecode's hook entries and, under fusion, the shared codex exec permission into one config file.",
     "// Merge Bridgecode hook entries and remove an owned legacy permission.",
   );
 }
@@ -386,8 +394,45 @@ function patchHooksSource(source: string): string {
  * The G2.C1 witness fixture: the suite's `repo()` gets a key pair and signs every prompt record it
  * writes through `turn` as the app does, bound to that occurrence and all open questions.
  */
+const fixtureMint = js` const mint=(input,nonce)=>{
+  const tasks=path.join(root,"agentic/tasks"),slug=fs.existsSync(tasks)?fs.readdirSync(tasks).find(d=>fs.existsSync(path.join(tasks,d,"state.json"))):undefined;
+  if(!slug||!input.trim())return;
+  const s=JSON.parse(fs.readFileSync(path.join(tasks,slug,"state.json"),"utf8"));
+  const digest=crypto.createHash("sha256").update(nonce).update(input).digest("hex").slice(0,16);
+  const binding={digest,questions:s.questions.filter(q=>q.answer==null).map(q=>\`question:\${q.n}@\${q.t}\`)};
+  const candidate=null,text=input.slice(0,20000);
+  const sig=crypto.sign(null,Buffer.from(JSON.stringify([slug,binding,candidate,text])),keys.privateKey).toString("base64");
+  write(\`temporary/\${slug}/receipts/\${digest}.json\`,JSON.stringify({task:slug,binding,candidate,text,sig}));
+ };
+`;
+
+export function patchStatusFixture(source: string) {
+  const setup = " const run = (...args) => {";
+  const turn = "  const r = spawnSync(process.execPath,";
+  const signed = replaceOnce(
+    'import crypto from "node:crypto";\n' + source,
+    "fixture: status key",
+    setup,
+    `
+ fs.mkdirSync(path.join(root,".bridgecode"),{recursive:true});
+ const keys=crypto.generateKeyPairSync("ed25519");
+ write(".bridgecode/receipt-key.pem",keys.publicKey.export({type:"spki",format:"pem"}));
+ ${fixtureMint}
+ ${setup}`,
+  );
+  return replaceOnce(
+    signed,
+    "fixture: status turn",
+    turn,
+    `  if(args[0]==="turn"){
+    fs.mkdirSync(path.join(root,"temporary/demo/receipts"),{recursive:true});
+    const nonce=crypto.randomUUID();mint(input,nonce);args.push("--nonce",nonce);
+  }
+${turn}`,
+  );
+}
 export function patchSuiteFixture(testSource: string): string {
-  let s = testSource;
+  let s = 'import crypto from "node:crypto";\n' + testSource;
   s = replaceOnce(
     s,
     "fixture: key pair",
@@ -398,17 +443,8 @@ export function patchSuiteFixture(testSource: string): string {
     s,
     "fixture: receipts",
     ` const E=(...a)=>{const o=typeof a.at(-1)==="object"?a.pop():{};return sh(process.execPath,[".bridgecode/engine/engine.mjs",...a],o.input,o.env);};\n`,
-    js` const mint=(input,nonce)=>{
-  const tasks=path.join(root,"agentic/tasks"),slug=fs.existsSync(tasks)?fs.readdirSync(tasks).find(d=>fs.existsSync(path.join(tasks,d,"state.json"))):undefined;
-  if(!slug||!input.trim())return;
-  const s=JSON.parse(fs.readFileSync(path.join(tasks,slug,"state.json"),"utf8"));
-  const digest=crypto.createHash("sha256").update(nonce).update(input).digest("hex").slice(0,16);
-  const binding={digest,questions:s.questions.filter(q=>q.answer==null).map(q=>\`question:\${q.n}@\${q.t}\`)};
-  const candidate=null,text=input.slice(0,20000);
-  const sig=crypto.sign(null,Buffer.from(JSON.stringify([slug,binding,candidate,text])),keys.privateKey).toString("base64");
-  write(\`temporary/\${slug}/receipts/\${digest}.json\`,JSON.stringify({task:slug,binding,candidate,text,sig}));
- };
- const E=(...a)=>{const o=typeof a.at(-1)==="object"?a.pop():{};if(a[0]==="turn"&&typeof o.input==="string"){const nonce=crypto.randomUUID();mint(o.input,nonce);a.push("--nonce",nonce);}return sh(process.execPath,[".bridgecode/engine/engine.mjs",...a],o.input,o.env);};
+    fixtureMint +
+      js` const E=(...a)=>{const o=typeof a.at(-1)==="object"?a.pop():{};if(a[0]==="turn"&&typeof o.input==="string"){const nonce=crypto.randomUUID();mint(o.input,nonce);a.push("--nonce",nonce);}return sh(process.execPath,[".bridgecode/engine/engine.mjs",...a],o.input,o.env);};
 `,
   );
   return s;
@@ -567,4 +603,59 @@ export function buildAppPackageSync(input: {
     cli: NodePath.join(input.outDir, "bin", "bridgecode.mjs"),
     files: all,
   };
+}
+
+export function patchLaunchFixture(source: string, stable = false) {
+  const changes = [
+    [
+      'spawn: spawn_agent: model seat-a, reasoning_effort max, fork_turns "none"',
+      "spawn: app: model seat-a, effort max, fresh context",
+    ],
+    ["spawn_agent: model (\\S+), reasoning_effort (\\w+)", "app: model (\\S+), effort (\\w+)"],
+    [
+      "spawn: spawn_agent: model seat-a, reasoning_effort max",
+      "spawn: app: model seat-a, effort max",
+    ],
+    ["^spawn: .*\\bcodex exec\\b", "^spawn: app: model gpt-6.1-sol, effort medium"],
+  ] as const;
+  for (const [from, to] of stable ? changes.slice(3) : changes.slice(0, 3))
+    source = replaceOnce(source, "fixture: native launch", from, to);
+  return source;
+}
+export function patchIssueFixture(source: string) {
+  return replaceOnce(
+    source,
+    "fixture: issue turn",
+    "  const E = (args, input) => {",
+    `
+  const keys=crypto.generateKeyPairSync("ed25519");
+  fs.writeFileSync(path.join(root,".bridgecode/receipt-key.pem"),keys.publicKey.export({type:"spki",format:"pem"}));
+  const signTurn = (text,nonce) => {
+    const {issue}=JSON.parse(fs.readFileSync(path.join(root,"agentic/tasks/demo/state.json")));
+    if(issue?.status!=="previewed")return;
+    const digest=sha(nonce+text).slice(0,16), binding={digest,questions:[],preview:issue.previewT,sha256:issue.sha256};
+    const sig=crypto.sign(null,Buffer.from(JSON.stringify(["demo",binding,null,text])),keys.privateKey).toString("base64");
+    const dir=path.join(root,"temporary/demo/receipts");
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,digest+".json"),JSON.stringify({task:"demo",binding,text,sig}));
+  };
+  const E = (args, input) => {
+    if (args[0]==="turn") {const nonce=crypto.randomUUID();signTurn(input,nonce);args.push("--nonce",nonce);}
+`,
+  );
+}
+
+export function patchSaveFixture(source: string) {
+  return replaceOnce(
+    'import crypto from "node:crypto";\n' + source,
+    "fixture: stop reply",
+    ' const turn = spawnSync(process.execPath, [".bridgecode/engine/engine.mjs", "turn"],',
+    `
+ const keys=crypto.generateKeyPairSync("ed25519");
+ const write=(file,data)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),data);};
+ write(".bridgecode/receipt-key.pem",keys.publicKey.export({type:"spki",format:"pem"}));
+ ${fixtureMint}
+ const nonce=crypto.randomUUID();mint(text,nonce);
+ const turn = spawnSync(process.execPath, [".bridgecode/engine/engine.mjs", "turn","--nonce",nonce],`,
+  );
 }

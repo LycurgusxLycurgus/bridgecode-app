@@ -10,7 +10,7 @@ import { fixture, PACKAGE_ROOT } from "./helpers.mjs";
 const crossed=["test volume 95% of production LOC (> 90%): run the prune pass toward 30% at the next GATE consolidation","agentic/architecture.md ~31000 tokens (> 30k): distill toward 9k at the next CONDENSE"];
 const alerts=["agentic/spec.md ~20000 tokens (alert band 18k-30k): one line per entry, remove before adding"];
 const git=(root,...args)=>{const r=spawnSync("git",["-c","user.name=t","-c","user.email=t@localhost",...args],{cwd:root,encoding:"utf8"});assert.equal(r.status,0,r.stderr);return r.stdout;};
-for(const [edition,extensions] of [["codex",[]],["codex",["cloop:high","cheapgpt:cheap-100"]],["claude",["cheapgpt:cheap","cloop:town"]],["exp",["cloop:high","cheapgpt:cheap"]]])
+for(const [edition,extensions] of [["codex",[]],["codex",["cloop:high","cheapgpt:cheap-100"]],["claude",["cheapgpt:cheap","cloop:town"]],["fusion",["cloop:high","cheapgpt:cheap"]]])
 test(`${edition} hook with ${extensions.length?extensions.join("+"):"no extension"}: reminder, the active task's status line, the prompt recorded, compact recovery and fallback`,async t=>{
  const root=await fixture(t);await installBridgecode({project:root,packageRoot:PACKAGE_ROOT,edition,extensions});
  const script=path.join(root,EDITIONS[edition].hookPath);
@@ -25,11 +25,19 @@ test(`${edition} hook with ${extensions.length?extensions.join("+"):"no extensio
  assert.equal(heart.hookEventName,"UserPromptSubmit");
  assert.ok(heart.additionalContext.length<=2000,`${heart.additionalContext.length} characters`);
  for(const anchor of ["BRIDGECODE: <ASSESS|DIRECT|KNOWN_SOLUTION|UNKNOWN_SOLUTION>","node .bridgecode/engine/engine.mjs","never route around it","never edit agentic/tasks/ by hand","step back"])assert.ok(heart.additionalContext.includes(anchor),anchor);
- assert.match(heart.additionalContext,/Active task: .*BRIDGECODE demo \(4\.6\.4-exp\): KNOWN_SOLUTION · DEFINE/);
+ const {version}=JSON.parse(await readFile(path.join(PACKAGE_ROOT,"package.json"),"utf8"));
+ assert.equal(heart.additionalContext.match(/Active task: .*BRIDGECODE demo \(([^)]+)\): KNOWN_SOLUTION · DEFINE/)?.[1],version);
  const log=(await readFile(path.join(root,"agentic/tasks/demo/log.jsonl"),"utf8")).trim().split("\n").map(l=>JSON.parse(l));
  assert.ok(log.some(l=>l.ev==="prompt"&&l.text==="yes, keep the CSV format"&&l.digest),"the prompt is in the task's log");
  const state=JSON.parse(await readFile(path.join(root,".bridgecode/installation.json"),"utf8"));
  for(const e of state.extensions)assert.ok(heart.additionalContext.includes(e.turnLine),e.id);
+ if(extensions.length){
+   await writeFile(path.join(root,".bridgecode/roles.override.json"),JSON.stringify({reviewer:{model:"trial-override",effort:"medium"}}));
+   const context=run({hook_event_name:"UserPromptSubmit",prompt:"check assignments"}).hookSpecificOutput.additionalContext;
+   assert.match(context,/roles.override.json/);
+   for(const e of state.extensions)assert.ok(!context.includes(e.turnLine));
+   await import("node:fs/promises").then(fs=>fs.unlink(path.join(root,".bridgecode/roles.override.json")));
+ }
  // Over the bound, alert details go first and crossing details second; base, task and extension lines always stay.
  const ctx=heart.additionalContext;
  if(ctx.includes("Budgets: 2 crossed, 1 in an alert band;"))assert.ok(!ctx.includes("Budget crossed: ")&&!ctx.includes("Budget alert"),"the one-line summary alone");

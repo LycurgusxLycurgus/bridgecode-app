@@ -115,7 +115,7 @@ it.effect("G3.C5 profile rows reach adapter request parameters", () =>
           );
         }
       });
-      for (const edition of ["exp", "claude", "codex"] as const)
+      for (const edition of ["fusion", "claude", "codex"] as const)
         for (const cheap of ["", "cheapgpt:cheap", "cheapgpt:cheap-100"])
           for (const council of ["", "cloop:town", "cloop:high"]) {
             const selected = [cheap, council].filter(Boolean);
@@ -271,7 +271,7 @@ const installed = Effect.fn("test.installed")(function* (name: string) {
   const p = makeProject(name);
   const opened = yield* installer.install({
     projectRoot: p.root,
-    edition: "exp",
+    edition: "fusion",
     extensions: ["cloop:town"],
   });
   assert.strictEqual(opened.state, "ready", opened.notice);
