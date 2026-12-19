@@ -778,17 +778,21 @@ export function agentShellRefusal(command: string, cwd: string): string | null {
   let text = engineRun?.[1] === undefined ? command : command + "\n" + engineRun[1];
   const script =
     /^\s*(?:node|python(?:3)?|ruby|deno|bash|pwsh|powershell)(?:\.exe)?\s+(?:-file\s+)?(?:["']([^"']+)["']|([^\s]+))/i.exec(
-      command,
+      command.replace(/^(\s*)sh(?=\s)/i, "$1bash"),
     );
   const name = script?.[1] ?? script?.[2];
-  if (name !== undefined && !name.startsWith("-"))
-    text += "\n" + (readText(NodePath.resolve(cwd, name)) ?? "");
+  const source =
+    name !== undefined && !name.startsWith("-")
+      ? (readText(NodePath.resolve(cwd, name)) ?? "")
+      : "";
+  const programText = text + "\n" + source;
+  if (/^\s*(?:bash|sh|pwsh|powershell)(?:\.exe)?\s/i.test(command)) text += "\n" + source;
   const programLaunch =
     /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|run|Popen|system)\s*\(\s*\[?\s*["'\x60](?:[^"'\x60]*[\\/])?(?:(?:codex|claude)(?:\.exe|\.cmd|\.bat)?|npx(?:\.cmd)?\s+@(?:openai\/codex|anthropic-ai\/claude-code))(?:\s|["'\x60])/i;
   return engineCall.test(command) ||
     packageRunner.test(text) ||
     launch.test(text) ||
-    programLaunch.test(text)
+    programLaunch.test(programText)
     ? DELEGATION_GUIDANCE
     : null;
 }
