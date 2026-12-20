@@ -4,7 +4,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
-import { patchSuiteFixture } from "./appPackage.ts";
+import {
+  patchSuiteFixture,
+  patchStatusFixture,
+  patchSaveFixture,
+  patchIssueFixture,
+  patchLaunchFixture,
+} from "./appPackage.ts";
 
 const pinned = process.env.BRIDGECODE_PACKAGE_ROOT ?? "";
 
@@ -13,7 +19,8 @@ it.skipIf(!pinned || !NodeFS.existsSync(pinned))(
   () => {
     const temp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bridgecode-fixture-diff-"));
     try {
-      const original = NodePath.join(pinned, "test");
+      const original = NodePath.join(temp, "original");
+      NodeFS.cpSync(NodePath.join(pinned, "test"), original, { recursive: true });
       const copy = NodePath.join(temp, "test");
       NodeFS.cpSync(original, copy, { recursive: true });
       const fixtures = NodeFS.readdirSync(copy).filter((name) => {
@@ -42,3 +49,33 @@ it.skipIf(!pinned || !NodeFS.existsSync(pinned))(
     }
   },
 );
+
+it.skipIf(!pinned)("G16.C2 only the native launch assertions change", () => {
+  for (const [file, patch] of Object.entries({
+    "engine.test.mjs": (text: string) => patchLaunchFixture(patchSuiteFixture(text)),
+    "stable-candidate.test.mjs": (text: string) => patchLaunchFixture(text, true),
+    "issue.test.mjs": patchIssueFixture,
+    "save-guard.test.mjs": patchSaveFixture,
+    "honest-status.test.mjs": patchStatusFixture,
+  })) {
+    const original = NodeFS.readFileSync(NodePath.join(pinned, "test", file), "utf8");
+    const assertions = (source: string) =>
+      source
+        .split(/\r?\n/u)
+        .filter((line) => line.includes("assert."))
+        .map((line) => line.trim());
+    const expected = assertions(original).map((line) =>
+      line
+        .replace(
+          'spawn: spawn_agent: model seat-a, reasoning_effort max, fork_turns "none"',
+          "spawn: app: model seat-a, effort max, fresh context",
+        )
+        .replace(
+          "spawn: spawn_agent: model seat-a, reasoning_effort max",
+          "spawn: app: model seat-a, effort max",
+        )
+        .replace("^spawn: .*\\bcodex exec\\b", "^spawn: app: model gpt-6.1-sol, effort medium"),
+    );
+    assert.deepStrictEqual(assertions(patch(original)), expected, file);
+  }
+});

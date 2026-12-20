@@ -348,6 +348,10 @@ describe("Bridgecode setup", () => {
             aliases: ["opus-5.5"],
           },
           {
+            ...model("claude-sonnet-5-5", "Claude Sonnet 5.5", "effort", "medium"),
+            aliases: ["sonnet-5.5"],
+          },
+          {
             ...model("claude-fable-5-1", "Claude Fable 5.1", "effort", "xhigh"),
             aliases: ["fable-5.1"],
           },
@@ -494,6 +498,10 @@ describe("Bridgecode setup", () => {
             aliases: ["opus-5.5"],
           },
           {
+            ...model("claude-sonnet-5-5", "Claude Sonnet 5.5", "effort", "medium"),
+            aliases: ["sonnet-5.5"],
+          },
+          {
             ...model("claude-fable-5-1", "Claude Fable 5.1", "effort", "xhigh"),
             aliases: ["fable-5.1"],
           },
@@ -567,6 +575,8 @@ describe("Bridgecode setup", () => {
       />,
       { router: false },
     );
+    expect(document.body.textContent).toContain("Fusion");
+    expect(document.body.textContent).not.toMatch(/\bEXP\b/iu);
     const radio = [...document.querySelectorAll<HTMLInputElement>("input[type=radio]")].find(
       (input) => input.closest("label")?.textContent?.includes("Codex only"),
     );

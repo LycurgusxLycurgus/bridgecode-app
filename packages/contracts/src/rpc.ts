@@ -1722,7 +1722,7 @@ const WsProjectsRepairBridgecodeRpc = Rpc.make(WS_METHODS.projectsRepairBridgeco
 
 export const ProjectInstallBridgecodeInput = Schema.Struct({
   projectRoot: Schema.String,
-  edition: Schema.Literals(["exp", "claude", "codex"]),
+  edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
   extensions: Schema.Array(Schema.String),
 });
 export type ProjectInstallBridgecodeInput = typeof ProjectInstallBridgecodeInput.Type;
@@ -1754,7 +1754,7 @@ const WsProjectsConfirmBridgecodeUpdateRpc = Rpc.make(WS_METHODS.projectsConfirm
 const WsProjectsChangeBridgecodeChoiceRpc = Rpc.make(WS_METHODS.projectsChangeBridgecodeChoice, {
   payload: Schema.Struct({
     projectRoot: Schema.String,
-    edition: Schema.Literals(["exp", "claude", "codex"]),
+    edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
     extensions: Schema.Array(Schema.String),
     fates: Schema.optional(TaskFates),
   }),

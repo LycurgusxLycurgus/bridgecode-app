@@ -1,11 +1,11 @@
-BRIDGECODE 4.6.4-exp — QUICK GUIDE — claude edition (Claude Code, CLAUDE.md)
+BRIDGECODE 4.6.7 — QUICK GUIDE — claude edition (Claude Code, CLAUDE.md)
 
 Tell your agent the outcome you want. Bridgecode picks one of four routes and states it on the first line of its reply:
 
   ASSESS            a review or an analysis: a judgment with evidence, no changes.
   DIRECT            a known change whose check already exists: the change and one real run, nothing else.
   KNOWN_SOLUTION    a task whose way of doing each feature is already known: built and judged through the engine.
-  UNKNOWN_SOLUTION  anything uncertain, unfamiliar or driven by model output: built first in a familiar form, then moved into place under the same checks.
+  UNKNOWN_SOLUTION  anything uncertain, unfamiliar or driven by model output: built in place when the target is familiar. For an unfamiliar target the builder first works in a familiar form, then translates it under the same checks.
 
 THE ENGINE
 
@@ -21,7 +21,7 @@ The agent builds in shots: each one aims at every open criterion, core first, bu
 
 MEMORY
 
-agentic/rubric.md is the finish line, agentic/spec.md what the product does, agentic/architecture.md how the code does it, and agentic/default-styles.md the model's taste defaults. The installer never overwrites agentic/. The engine measures test volume and memory size and tells the agent when a budget is crossed.
+agentic/rubric.md contains the Specification and the criteria that evaluate it, agentic/architecture.md how the code does it, and agentic/default-styles.md the model's taste defaults. The installer never overwrites agentic/. The engine measures test volume and memory size and tells the agent when a budget is crossed.
 
 TASTE
 
@@ -30,6 +30,10 @@ Writing, copy, frontend design and image generation start from the root model's 
 EXTENSIONS
 
 Without extensions every role is your current model. The cheapGPT extension (cheap, cheap-100) gives the building to cheaper models; the cLoop extension (town, high) gives planning, judging, loop-breaking and exploring to a two-model council. They work alone or together, and only change who runs each role. In this edition they use Opus, Sonnet, Haiku and Fable as Claude Code sub-agents. Install them with --extension.
+
+REPORTING A METHOD PROBLEM
+
+When Bridgecode itself got in the way (the engine, its cards, the policy or the hook), ask the agent to report it once the task is accepted or stopped. It reports only a failure it recorded during the work as a method problem and that would recur in other projects; a bug in your product is not reported. It shows you the exact report, with private paths, emails and credentials refused, and its sha256, and asks once. Your next message decides; a no sends nothing. Nothing ever leaves the project unless you configure a sink in .bridgecode/report-sink.json, for example {"command":["node","<path>/issue-sink.mjs","submit","--sink","<folder>","--consent","temporary/report-consent.json"],"preview":["node","<path>/issue-sink.mjs","preview"]}; without one you get the approved report to file yourself.
 
 HOOKS AND FILES
 

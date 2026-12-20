@@ -82,7 +82,7 @@ it.effect(
       assert.isString(signed);
       const line = yield* Effect.promise(() => Spine.takeTurnStatus(messageId));
       assert.strictEqual(line.trim(), engine("status", "--line").trim());
-      assert.match(line, /BRIDGECODE demo \(4\.6\.4-exp\)/u);
+      assert.match(line, /BRIDGECODE demo \(4\.6\.7\)/u);
 
       // The signed reply is the user's answer.
       assert.match(engine("answer", "--q", "1", "yes", "--quote", "yes"), /question 1: yes/);

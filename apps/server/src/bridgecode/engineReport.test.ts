@@ -107,7 +107,7 @@ it.effect(
       const current = folder("current");
       const installed = yield* installer.install({
         projectRoot: current,
-        edition: "exp",
+        edition: "fusion",
         extensions: ["cheapgpt:cheap"],
       });
       assert.strictEqual(installed.state, "ready", installed.notice);
@@ -135,7 +135,7 @@ it.effect(
         "--project",
         older,
         "--edition",
-        "exp",
+        "fusion",
         "--no-hooks",
         "--json",
       ]);

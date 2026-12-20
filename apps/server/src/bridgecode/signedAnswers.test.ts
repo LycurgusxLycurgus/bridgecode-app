@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { buildAppPackageSync } from "./appPackage.ts";
 import * as Spine from "./BridgecodeSpine.ts";
 
-// G4.C1 on the shipped 4.6.4-exp engine: the four answers, read only from replies the app signed.
+// G4.C1 on the shipped 4.6.7 engine: the four answers, read only from replies the app signed.
 const vendored = NodePath.resolve(import.meta.dirname, "../../../desktop/resources/bridgecode");
 const BASE = NodeFS.realpathSync.native(
   NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bc answers ")),

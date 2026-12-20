@@ -4,7 +4,14 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
-import { buildAppPackageSync, patchSuiteFixture } from "./appPackage.ts";
+import {
+  buildAppPackageSync,
+  patchSuiteFixture,
+  patchLaunchFixture,
+  patchIssueFixture,
+  patchStatusFixture,
+  patchSaveFixture,
+} from "./appPackage.ts";
 
 const pinned = process.env.BRIDGECODE_PACKAGE_ROOT ?? "";
 
@@ -36,7 +43,18 @@ it.skipIf(!pinned || !NodeFS.existsSync(pinned))(
       });
       assert.lengthOf(fixtures, 1, "the pinned suite has one repo fixture");
       const fixture = NodePath.join(testDir, fixtures[0]!);
-      NodeFS.writeFileSync(fixture, patchSuiteFixture(NodeFS.readFileSync(fixture, "utf8")));
+      NodeFS.writeFileSync(
+        fixture,
+        patchLaunchFixture(patchSuiteFixture(NodeFS.readFileSync(fixture, "utf8"))),
+      );
+      const stable = NodePath.join(testDir, "stable-candidate.test.mjs");
+      NodeFS.writeFileSync(stable, patchLaunchFixture(NodeFS.readFileSync(stable, "utf8"), true));
+      const issue = NodePath.join(testDir, "issue.test.mjs");
+      NodeFS.writeFileSync(issue, patchIssueFixture(NodeFS.readFileSync(issue, "utf8")));
+      const statusFile = NodePath.join(testDir, "honest-status.test.mjs");
+      NodeFS.writeFileSync(statusFile, patchStatusFixture(NodeFS.readFileSync(statusFile, "utf8")));
+      const saveFile = NodePath.join(testDir, "save-guard.test.mjs");
+      NodeFS.writeFileSync(saveFile, patchSaveFixture(NodeFS.readFileSync(saveFile, "utf8")));
       const run = (args: string[]) =>
         NodeChildProcess.spawnSync(process.execPath, args, {
           cwd: copy,

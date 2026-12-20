@@ -5,6 +5,37 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { agentShellRefusal } from "./BridgecodeSpine.ts";
 
+it("RT4 program source is not read as shell text: the 4.6.7 engine's own commands pass, launches in scripts stay refused", () => {
+  const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bridge-guard-"));
+  try {
+    const engine = NodePath.join(cwd, ".bridgecode", "engine");
+    NodeFS.mkdirSync(engine, { recursive: true });
+    NodeFS.writeFileSync(
+      NodePath.join(engine, "engine.mjs"),
+      "function edition(m) { return `${m.edition === 'exp' ? 'fusion' : m.edition || 'codex'} edition`; }",
+    );
+    NodeFS.writeFileSync(NodePath.join(cwd, "run.sh"), "codex exec x");
+    NodeFS.writeFileSync(
+      NodePath.join(cwd, "spawn.mjs"),
+      "import { spawn } from 'node:child_process'; spawn('claude', ['-p']);",
+    );
+    for (const command of [
+      "node .bridgecode/engine/engine.mjs status",
+      'node .bridgecode/engine/engine.mjs answer --q 1 yes --quote "yes"',
+      "node .bridgecode/engine/engine.mjs ratchet",
+    ])
+      expect(agentShellRefusal(command, cwd), command).toBeNull();
+    for (const command of [
+      "bash run.sh",
+      "node spawn.mjs",
+      "node .bridgecode/engine/engine.mjs call builder-dynamic",
+    ])
+      expect(agentShellRefusal(command, cwd), command).toContain("bridgecode_dispatch");
+  } finally {
+    NodeFS.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 describe("Bridgecode shell launch guard", () => {
   it("refuses agent launches and permits the engine's real run and ordinary commands", () => {
     const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bridge-guard-"));

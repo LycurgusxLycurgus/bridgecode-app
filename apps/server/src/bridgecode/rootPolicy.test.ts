@@ -18,7 +18,7 @@ const BASE = NodeFS.realpathSync.native(
 );
 const STATE = NodePath.join(BASE, "state");
 const EDITIONS = [
-  ["exp", "CLAUDE.md"],
+  ["fusion", "CLAUDE.md"],
   ["claude", "CLAUDE.md"],
   ["codex", "AGENTS.md"],
 ] as const;
@@ -75,7 +75,7 @@ it.effect.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   "G6.C1 the policy's engine command runs from a root's shell on a PATH with no system Node",
   () =>
     Effect.gen(function* () {
-      const root = yield* installed("exp");
+      const root = yield* installed("fusion");
       const threadId = "policy-root-shell";
       assert.isNotNull(
         Spine.bridgecodeRootFor({ threadId, cwd: root, delegated: false, worktreePath: null }),

@@ -70,7 +70,8 @@ function EngineProject({
     (report?.installedVersion == null
       ? defaultChoice
       : {
-          edition: report.edition === "claude" ? "claude" : "exp",
+          edition:
+            report.edition === "claude" || report.edition === "codex" ? report.edition : "fusion",
           cheap: ids.includes("cheapgpt-cheap-100")
             ? "cheap-100"
             : ids.includes("cheapgpt-cheap")
@@ -239,7 +240,13 @@ export function EngineReportView({
       <dt>
         <T>Edition</T>
       </dt>
-      <dd>{report.edition ?? "?"}</dd>
+      <dd>
+        {report.edition === "exp" || report.edition === "fusion" ? (
+          <T>Fusion</T>
+        ) : (
+          (report.edition ?? "?")
+        )}
+      </dd>
       <dt>
         <T>Extensions and profiles</T>
       </dt>

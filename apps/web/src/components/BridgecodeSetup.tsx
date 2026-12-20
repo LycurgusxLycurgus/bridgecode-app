@@ -19,11 +19,11 @@ import town from "../../../desktop/resources/bridgecode/roles/cloop-town.json";
 import high from "../../../desktop/resources/bridgecode/roles/cloop-high.json";
 
 export type Choice = {
-  edition: "exp" | "claude" | "codex";
+  edition: "fusion" | "claude" | "codex";
   cheap: "off" | "cheap" | "cheap-100";
   council: "off" | "town" | "high";
 };
-export const defaultChoice: Choice = { edition: "exp", cheap: "cheap", council: "off" };
+export const defaultChoice: Choice = { edition: "fusion", cheap: "cheap", council: "off" };
 export const extensionsOf = (c: Choice) => [
   ...(c.cheap === "off" ? [] : [`cheapgpt:${c.cheap}`]),
   ...(c.council === "off" ? [] : [`cloop:${c.council}`]),
@@ -115,7 +115,7 @@ export function ChoicePicker({
         <legend>
           <T>Edition</T>
         </legend>
-        {(["exp", "claude", "codex"] as const).map((edition) => {
+        {(["fusion", "claude", "codex"] as const).map((edition) => {
           const reason = rootUnavailable(providers, edition);
           return (
             <label key={edition}>
@@ -126,11 +126,13 @@ export function ChoicePicker({
                 disabled={reason !== null}
                 onChange={() => onChange({ ...value, edition })}
               />
-              {edition === "exp"
-                ? "EXP"
-                : edition === "claude"
-                  ? gt("Claude only")
-                  : gt("Codex only")}
+              {edition === "fusion" ? (
+                <T>Fusion</T>
+              ) : edition === "claude" ? (
+                gt("Claude only")
+              ) : (
+                gt("Codex only")
+              )}
               {reason !== null && <small>{reason}</small>}
             </label>
           );
@@ -312,13 +314,13 @@ export function BridgecodeSetup({
           environmentId,
           input: {
             projectRoot: notice.projectRoot,
-            edition: "exp",
+            edition: "fusion",
             extensions: ["cheapgpt:cheap"],
           },
         }).then((result) => {
           if (result._tag === "Success" && result.value.state === "ready") {
-            const fallback = unavailable(providers, "exp", "cheap")
-              ? unavailable(providers, "exp", "cheap-100")
+            const fallback = unavailable(providers, "fusion", "cheap")
+              ? unavailable(providers, "fusion", "cheap-100")
                 ? "off"
                 : "cheap-100"
               : "cheap";
@@ -468,7 +470,7 @@ export function BridgecodeSetup({
                   onClick={() =>
                     phase === "held"
                       ? void apply(true, closeAfterChange.current)
-                      : choice.edition === "exp" &&
+                      : choice.edition === "fusion" &&
                           choice.cheap === "cheap" &&
                           choice.council === "off"
                         ? setPhase("done")
@@ -487,7 +489,9 @@ export function BridgecodeSetup({
                 <button
                   disabled={choiceUnavailable(providers, choice) !== null}
                   onClick={() =>
-                    choice.edition === "exp" && choice.cheap === "cheap" && choice.council === "off"
+                    choice.edition === "fusion" &&
+                    choice.cheap === "cheap" &&
+                    choice.council === "off"
                       ? onClose()
                       : void apply(false, true)
                   }

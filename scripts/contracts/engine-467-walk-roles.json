@@ -1,0 +1,7 @@
+{
+  "planner": { "model": "Sonnet 5.5", "effort": "medium" },
+  "reviewer": { "model": "Sonnet 5.5", "effort": "medium" },
+  "loop-breaker": { "model": "Sonnet 5.5", "effort": "medium" },
+  "builder-dynamic": { "model": "gpt-6.1-terra", "effort": "medium" },
+  "builder-mechanical": { "model": "gpt-6-luna", "effort": "medium" }
+}

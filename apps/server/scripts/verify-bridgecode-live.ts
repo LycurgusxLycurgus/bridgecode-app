@@ -38,6 +38,9 @@ const { values } = NodeUtil.parseArgs({
     // An installed app's folder: its own executable runs its own server, as the desktop does.
     app: { type: "string" },
     root: { type: "string", default: "claude" },
+    "root-model": { type: "string" },
+    "root-effort": { type: "string" },
+    roles: { type: "string" },
     // Stops after the app's install into the fixture project: no root, no model; the engine and the doctor are checked.
     "install-only": { type: "boolean", default: false },
     // The fixture project starts in no Git repository: the app's install creates one (G17.C1).
@@ -53,7 +56,7 @@ const rootDriver = values.root === "codex" ? "codex" : "claudeAgent";
 const installOnly = values["install-only"] === true;
 const noGit = values["no-git"] === true;
 // The Claude root's project takes the default choice; the Codex root's is Codex only.
-const edition = values.root === "codex" ? "codex" : "exp";
+const edition = values.root === "codex" ? "codex" : "fusion";
 const repo = NodePath.resolve(import.meta.dirname, "../../..");
 // The project and the app home live outside the repository, so no instruction file of this
 // repository reaches the root; the record is written to --out.
@@ -354,9 +357,22 @@ try {
       block("Unavailable provider: a signed-in Claude and Codex are needed; see providers.json");
       return;
     }
-    const model = rootProvider?.models[0];
+    const requestedModel = values["root-model"];
+    const model =
+      requestedModel === undefined
+        ? rootProvider?.models[0]
+        : rootProvider?.models.find(
+            (m) =>
+              m.slug === requestedModel ||
+              m.name.toLowerCase() === requestedModel.toLowerCase() ||
+              m.aliases?.some((alias) => alias.toLowerCase() === requestedModel.toLowerCase()),
+          );
     if (!installOnly && !model) {
-      block(`The ${rootDriver} instance advertises no models`);
+      block(
+        rootProvider?.models.length && requestedModel !== undefined
+          ? `The ${rootDriver} instance has no matching model; advertised slugs: ${rootProvider.models.map((m) => m.slug).join(", ")}`
+          : `The ${rootDriver} instance advertises no models`,
+      );
       return;
     }
     yield* client["projects.mutate"]({
@@ -392,6 +408,12 @@ try {
       block(`Bridgecode installation not ready: ${JSON.stringify(installed)}`);
       return;
     }
+    if (values.roles !== undefined) {
+      const roles = NodeFS.readFileSync(values.roles, "utf8");
+      NodeFS.mkdirSync(NodePath.join(project, ".bridgecode"), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(project, ".bridgecode", "roles.override.json"), roles);
+      write("roles-override.json", roles);
+    }
     if (installOnly || !rootProvider || !model) return;
     yield* client["orchestration.launchThread"]({
       commandId: CommandId.make(NodeCrypto.randomUUID()),
@@ -401,6 +423,16 @@ try {
       modelSelection: {
         instanceId: ProviderInstanceId.make(rootProvider.instanceId),
         model: model.slug,
+        ...(values["root-effort"] === undefined
+          ? {}
+          : {
+              options: [
+                {
+                  id: rootDriver === "codex" ? "reasoningEffort" : "effort",
+                  value: values["root-effort"],
+                },
+              ],
+            }),
       },
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -411,6 +443,7 @@ try {
       driver: rootDriver,
       instance: rootProvider.instanceId,
       model: model.slug,
+      ...(values["root-effort"] === undefined ? {} : { effort: values["root-effort"] }),
     });
     yield* client["orchestration.subscribeThread"]({ threadId }).pipe(
       Stream.runForEach((event) => Effect.sync(() => append("thread-events.jsonl", event))),
