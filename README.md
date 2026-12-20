@@ -4,7 +4,7 @@ Bridgecode is a harness customization for engineering tasks. It installs an opin
 
 ## Download
 
-**[Download Bridgecode 0.1.13 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.13/Bridgecode-0.1.13-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
+**[Download Bridgecode 0.1.13 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.13-engine.12/Bridgecode-0.1.13-engine.12-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
 
 The installer is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
 
@@ -52,7 +52,7 @@ You see the results and decide whether to accept and merge. The engine checks th
 
 A single file, `.bridgecode/engine/engine.mjs`, enforces what code can compute. It tracks transitions, records runs and revisions, checks delegate identities and protects established results. You own the goals and final decision.
 
-Builder, reviewer and planner roles can use different models. The experimental edition supports a Claude lead with Codex delegates. The cheapGPT and cLoop role extensions are still in development.
+Builder, reviewer and planner roles can use different models. The Fusion edition supports a Claude lead with Codex delegates. The cheapGPT extension puts cheaper models on the routine roles, and cLoop judges the work with a two-seat council.
 
 ## The app
 
