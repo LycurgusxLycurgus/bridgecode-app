@@ -2,6 +2,8 @@
 // The live walk of a Bridgecode task to DONE in the app, on a temporary app home (G12.C2 Claude root,
 // G13.C2 Codex root, G6.C1 both). Named fields in --out: report.txt, calls.json, children.json (each
 // call's native child), canary.txt (the policy line after a compaction), forbidden-processes.jsonl.
+// With --project and --prompt it hosts a trial instead (a Bridge-eval case): the root works in that
+// folder, without the compaction canary, until the folder's AUDIT.md exists.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
@@ -41,6 +43,10 @@ const { values } = NodeUtil.parseArgs({
     "root-model": { type: "string" },
     "root-effort": { type: "string" },
     roles: { type: "string" },
+    // A trial: its prepared folder and first message; see the header.
+    project: { type: "string" },
+    prompt: { type: "string" },
+    extension: { type: "string", default: "cheapgpt:cheap" },
     // Stops after the app's install into the fixture project: no root, no model; the engine and the doctor are checked.
     "install-only": { type: "boolean", default: false },
     // The fixture project starts in no Git repository: the app's install creates one (G17.C1).
@@ -61,27 +67,36 @@ const repo = NodePath.resolve(import.meta.dirname, "../../..");
 // The project and the app home live outside the repository, so no instruction file of this
 // repository reaches the root; the record is written to --out.
 const scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bridgecode-live-"));
-const project = NodePath.join(scratch, "fixture project");
+const trial = values.project !== undefined;
+NodeAssert.equal(values.prompt !== undefined, trial, "--project and --prompt go together");
+const project = NodePath.resolve(values.project ?? NodePath.join(scratch, "fixture project"));
+const audit = NodePath.join(project, "AUDIT.md");
+if (trial) {
+  NodeAssert.ok(NodeFS.existsSync(project), `--project does not exist: ${project}`);
+  NodeAssert.ok(!NodeFS.existsSync(audit), `The trial already ended: ${audit} exists`);
+}
 const home = NodePath.join(scratch, "home");
 const evidence = NodePath.resolve(values.out ?? NodePath.join(scratch, "evidence"));
 NodeFS.rmSync(evidence, { recursive: true, force: true });
 NodeFS.mkdirSync(evidence, { recursive: true });
-NodeFS.mkdirSync(project);
 const git = (cwd: string, ...args: string[]) =>
   NodeChildProcess.execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
-NodeFS.writeFileSync(
-  NodePath.join(project, "package.json"),
-  JSON.stringify({ private: true, type: "module", scripts: { test: "node --test" } }, null, 2) +
-    "\n",
-);
-NodeFS.writeFileSync(NodePath.join(project, "index.js"), "export const fixture = true;\n");
-if (!noGit) {
-  NodeFS.writeFileSync(NodePath.join(project, ".gitignore"), "node_modules/\n");
-  git(project, "init", "-q", "-b", "main");
-  git(project, "config", "user.name", "Live verifier");
-  git(project, "config", "user.email", "verifier@localhost");
-  git(project, "add", ".");
-  git(project, "commit", "-qm", "fixture");
+if (!trial) {
+  NodeFS.mkdirSync(project);
+  NodeFS.writeFileSync(
+    NodePath.join(project, "package.json"),
+    JSON.stringify({ private: true, type: "module", scripts: { test: "node --test" } }, null, 2) +
+      "\n",
+  );
+  NodeFS.writeFileSync(NodePath.join(project, "index.js"), "export const fixture = true;\n");
+  if (!noGit) {
+    NodeFS.writeFileSync(NodePath.join(project, ".gitignore"), "node_modules/\n");
+    git(project, "init", "-q", "-b", "main");
+    git(project, "config", "user.name", "Live verifier");
+    git(project, "config", "user.email", "verifier@localhost");
+    git(project, "add", ".");
+    git(project, "commit", "-qm", "fixture");
+  }
 }
 console.log(`Evidence: ${evidence}`);
 console.log(`Project: ${project}`);
@@ -240,6 +255,7 @@ const taskLog = (slug: string) => {
 };
 
 const prompt =
+  values.prompt ??
   "Take this small task through Bridgecode to DONE: index.js exports add(a, b), which returns the sum of two numbers, checked by node --test. One goal with one CORE criterion is enough; use the slug live-add. Have a builder build it.";
 // The policy line the root quotes after a compaction (G6.C1, G13.C2).
 const CANARY_QUESTION =
@@ -397,11 +413,11 @@ try {
       block(`Bridgecode was not offered: ${JSON.stringify(notice)}`);
       return;
     }
-    // The popup's install, with the walk's edition and the default extension.
+    // The popup's install, with the walk's edition and extension.
     const installed = yield* client["projects.installBridgecode"]({
       projectRoot: project,
       edition,
-      extensions: ["cheapgpt:cheap"],
+      extensions: [values.extension],
     });
     write("install-result.json", installed);
     if (installed.state !== "ready") {
@@ -463,9 +479,12 @@ try {
         creationSource: "web",
       });
     let replies = 0;
+    // The engine events recorded at each typed reply: three replies with nothing new are a root that
+    // waits for something a reply cannot give, however it words the pause.
+    const progress: number[] = [];
     let handledRun = "";
     // none → compacting (after the first ratchet) → asked (canary question) → done.
-    let canary: "none" | "compacting" | "asked" | "done" = "none";
+    let canary: "none" | "compacting" | "asked" | "done" = trial ? "done" : "none";
     let canaryAskedAt = "";
     const answeredRequests = new Set<string>();
     for (;;) {
@@ -485,7 +504,8 @@ try {
         );
       const assistant = [...projection.messages].filter((m) => m.role === "assistant");
       const lastMessage = assistant.at(-1)?.text ?? "";
-      if (state.state === "DONE" && idle && canary === "done") break;
+      const finished = trial ? NodeFS.existsSync(audit) : state.state === "DONE";
+      if (finished && idle && canary === "done") break;
       // A question the root asked through its question tool: answered in the dialog, as a user does.
       const asked = projection.runtimeRequests.find(
         (request) =>
@@ -557,9 +577,17 @@ try {
             );
             canary = "done";
           }
-          if (state.state !== "DONE") {
-            if (replies >= 12) {
-              check("walk", false, `The root stopped short of DONE after ${replies} replies`);
+          if (!finished) {
+            progress.push(
+              log.filter((event) => event.ev !== "prompt" && event.ev !== "refused").length,
+            );
+            const stuck = progress.length > 3 && progress.at(-1) === progress.at(-4);
+            if (stuck || replies >= (trial ? 30 : 12)) {
+              check(
+                "walk",
+                false,
+                `The root stopped short of its end after ${replies} replies${stuck ? ", the last three without progress" : ""}: ${lastMessage.slice(0, 160)}`,
+              );
               break;
             }
             // The root ended its turn waiting on the user: the user types yes.
@@ -695,8 +723,12 @@ try {
     console.log(
       `CHILDREN ${children.map((c) => `${c.role}:${c.provider}:${c.model.observed}/${c.effort.observed}:${c.joined ? "joined" : "unjoined"}`).join(" · ")}`,
     );
-    check("walk DONE", state.state === "DONE", `the engine's state is ${str(state.state)}`);
-    {
+    check(
+      "walk DONE",
+      state.state === "DONE" || (trial && NodeFS.existsSync(audit)),
+      `the engine's state is ${str(state.state)}${trial ? "; the trial's AUDIT.md judges it" : ""}`,
+    );
+    if (!trial) {
       const policyFile = values.root === "codex" ? "AGENTS.md" : "CLAUDE.md";
       const policy = NodeFS.readFileSync(NodePath.join(project, policyFile), "utf8");
       const line = policy.split(/\r?\n/u).find((l) => l.startsWith("Edition:")) ?? "";
