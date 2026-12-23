@@ -46,29 +46,35 @@ export const nameless = (text) =>
     .replace(/\s+/gu, "")
     // The formatter ends a split list with a comma.
     .replace(/,(?=[)\]}])/gu, "");
+// Our formatter lays these out. In any other file, such as YAML or Python, white space can be content.
+const FORMATTED = /\.(?:[cm]?[jt]sx?|json|css)$/u;
 /** The text without its layout. White space in quotes, or that parts two words, is content. */
-const flat = (text) =>
-  text
+const flat = (path, text) => {
+  if (!FORMATTED.test(path)) return text;
+  return text
     .replace(
       /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\s+/gu,
       (space, quoted, at, all) =>
         quoted ?? (/\w/u.test(all[at - 1]) && /\w/u.test(all[at + space.length]) ? " " : ""),
     )
     .replace(/,(?=[)\]}])/gu, "");
+};
+/** The product's name as people read it, so a change to an identifier such as t3code still shows. */
+const spoken = (text) => text.replace(/\b(?:Bridgecode|T3 ?Code|T3)\b/gu, "@");
 
 /**
- * Settles each diff3 conflict in which one side changed only layout or the name in text: the other
+ * Settles each diff3 conflict of `path` in which one side changed only layout or the name in text: the other
  * side wins. T3's text already carries our name here, so a name of ours that T3's side lacks is an
  * identifier, such as a link scheme, and stays for a person.
  */
-export function settle(text) {
+export function settle(path, text) {
   let left = 0;
   const settled = text.replace(
     /^<{7} [^\n]*\n([\s\S]*?)^\|{7}[^\n]*\n([\s\S]*?)^={7}\r?\n([\s\S]*?)^>{7} [^\n]*\n?/gmu,
     (whole, ours, base, theirs) => {
-      const [mine, old, its] = [ours, base, theirs].map(flat);
+      const [mine, old, its] = [ours, base, theirs].map((side) => flat(path, side));
       if (mine === old) return theirs;
-      if (anyName(its) === anyName(old) || anyName(mine) === anyName(its)) return ours;
+      if (spoken(its) === spoken(old) || spoken(mine) === spoken(its)) return ours;
       left++;
       return whole;
     },
@@ -223,16 +229,56 @@ function plan(base, ref) {
       if (stage[1]) changes.set(path, null);
       else judge.push({ path, why: "a rename moved it onto another file" });
     } else if (!stage[3]) {
-      if (stage[1] && nameless(oursText) === nameless(baseText)) changes.set(path, null);
+      const [was, is] = [baseText, oursText].map((text) => spoken(flat(path, text ?? "")));
+      if (stage[1] && was === is) changes.set(path, null);
       else judge.push({ path, why: "T3 deleted or moved a file we changed" });
     } else if (merged.has(path)) {
-      const result = settle(readBlobs([merged.get(path).id])[0]);
+      const result = settle(path, readBlobs([merged.get(path).id])[0]);
       changes.set(path, result.text);
       if (result.left) judge.push({ path, why: `${result.left} conflicting change(s)` });
     }
   }
   return { tree: treeWith(tree, changes), conflicts: byPath.size, judge };
 }
+
+/** A sentence's identity: releases split its spaces, name its parts and call our command otherwise. */
+const sentence = (message) => {
+  const tidy = (value) => {
+    if (typeof value === "string") return value.replace(/\s+/gu, " ");
+    if (Array.isArray(value)) {
+      const parts = [];
+      for (const part of value.map(tidy))
+        if (typeof part === "string" && typeof parts.at(-1) === "string")
+          parts.push(`${parts.pop()}${part}`.replace(/\s+/gu, " "));
+        else parts.push(part);
+      return parts;
+    }
+    if (value === null || typeof value !== "object") return value;
+    const { k: _name, ...rest } = value;
+    if (rest.t === "code") delete rest.c;
+    return Object.fromEntries(Object.entries(rest).map(([key, part]) => [key, tidy(part)]));
+  };
+  return JSON.stringify(tidy(message));
+};
+
+/** `translation` with the parts that are not words, such as a command, as `english` has them now. */
+const fit = (translation, english) => {
+  const parts = new Map();
+  JSON.stringify(english, (_key, value) => {
+    if (value?.i !== undefined) parts.set(value.i, value);
+    return value;
+  });
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (value === null || typeof value !== "object") return value;
+    const now = parts.get(value.i);
+    if (now?.t === "code") return now;
+    const words = Object.fromEntries(Object.entries(value).map(([key, part]) => [key, walk(part)]));
+    if (!now) return words;
+    return "c" in words ? { ...now, c: words.c } : { ...now, ...("d" in words && { d: words.d }) };
+  };
+  return walk(translation);
+};
 
 /**
  * Each catalog in the checkout with every translation T3 or the app at `ref` had, by its English
@@ -252,12 +298,10 @@ function* catalogs(ref) {
       for (const [key, message] of Object.entries(en)) {
         const [from, to] = [message, translated[key]].map((value) => JSON.stringify(value));
         if (to === undefined || to === from) continue;
-        for (const [a, b] of [
-          [from, to],
-          [rename(from), rename(to)],
-          [short(from), short(to)],
-        ])
-          if (!known.has(a)) known.set(a, b);
+        for (const say of [String, rename, short]) {
+          const key = sentence(JSON.parse(say(from)));
+          if (!known.has(key)) known.set(key, JSON.parse(say(to)));
+        }
       }
     }
     const [english, local] = [source, path].map((file) =>
@@ -276,9 +320,9 @@ export function restoreCatalogs(ref) {
   let restored = 0;
   for (const { path, english, local, untranslated, known } of catalogs(ref)) {
     for (const key of untranslated) {
-      const translation = known.get(JSON.stringify(english[key]));
+      const translation = known.get(sentence(english[key]));
       if (translation === undefined) continue;
-      local[key] = JSON.parse(translation);
+      local[key] = fit(translation, english[key]);
       restored++;
     }
     NodeFS.writeFileSync(path, `${JSON.stringify(local, null, 2)}\n`);
@@ -346,25 +390,35 @@ function hosts(ref) {
   return found;
 }
 
+/** The lines a person decided keep T3's name, by file, from the list in the update's record. */
+function decidedLines(version) {
+  const record = `docs/internals/t3-updates/${version}.md`;
+  const text = NodeFS.existsSync(record) ? NodeFS.readFileSync(record, "utf8") : "";
+  const list = /^## T3's name kept\r?\n[\s\S]*?^```\w*\r?\n([\s\S]*?)^```/mu.exec(text)?.[1] ?? "";
+  const found = new Map();
+  for (const block of list.split(/\r?\n\s*\r?\n/u)) {
+    const [path, ...rows] = block.trim().split(/\r?\n/u);
+    found.set(path, new Set(rows.map((row) => row.trim())));
+  }
+  return found;
+}
+
 /** Everything a person must look at before the update is done. */
 export function problems(ref) {
   const found = [];
   // A line the app already kept is no leak, nor one a person decided to keep in the update's record.
   const kept = keptLines(ref, "utf8");
-  const record = `docs/internals/t3-updates/${pin().version}.md`;
-  const decided = NodeFS.existsSync(record) ? NodeFS.readFileSync(record, "utf8") : "";
+  const decided = decidedLines(pin().version);
   const base = JSON.parse(git(["show", `${ref}:${PIN}`])).commit;
-  const texts = "\\.(?:[cm]?[jt]sx?|json|md|ya?ml|nsh|html|css|sh)$";
-  for (const path of matching("^<{7} "))
-    if (new RegExp(texts, "u").test(path) && /^>{7} /mu.test(NodeFS.readFileSync(path, "utf8")))
-      found.push(`conflict markers: ${path}`);
+  for (const path of matching("^(?:<{7}|\\|{7}|>{7})(?: |\\r?$)"))
+    found.push(`conflict markers: ${path}`);
   for (const path of matching("T3")) {
     if (!SHIPPED.test(path) || TEST.test(path) || CATALOG.test(path)) continue;
     const comment = (line) => !speaks(path) && /^(?:\/[/*]|\*)/u.test(line);
     for (const line of NodeFS.readFileSync(path, "utf8")
       .split("\n")
       .map((row) => row.trim()))
-      if (short(line) !== line && !comment(line) && !decided.includes(line))
+      if (short(line) !== line && !comment(line) && !decided.get(path)?.has(line))
         if (!kept.get(path)?.has(line) && (speaks(path) || !kept.get("").has(line)))
           found.push(`T3's name: ${path}: ${line}`);
   }
@@ -384,7 +438,7 @@ export function problems(ref) {
     if ((now.get(name) ?? 0) < before)
       found.push(`engine connection lost: ${name} (${before} before, ${now.get(name) ?? 0} now)`);
   for (const { path, english, untranslated, known } of catalogs(ref)) {
-    const lost = untranslated.filter((key) => known.has(JSON.stringify(english[key])));
+    const lost = untranslated.filter((key) => known.has(sentence(english[key])));
     if (lost.length) found.push(`${lost.length} translation(s) lost: ${path}`);
   }
   return found;

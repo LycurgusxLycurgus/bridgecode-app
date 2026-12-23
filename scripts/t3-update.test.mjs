@@ -48,6 +48,8 @@ const web = (name) => `apps/web/src/${name}`;
 const catalog = (language) => web(`i18n/translations/${language}.json`);
 const cli = (name) => `apps/server/src/cli/${name}`;
 const help = 'help("Run T3 Code in this terminal");';
+// One sentence as the catalogs hold it; a release may split its spaces and name its parts otherwise.
+const use = (command, ...words) => [...words, { t: "code", i: 1, c: command }, "."];
 const context = ["a", "b", "c", "d", "e"];
 
 before(() => {
@@ -67,13 +69,19 @@ before(() => {
       // Both sides change these too, though ours looks like only layout or only a name.
       [web("space.ts")]: lines('join("");'),
       [web("scheme.ts")]: lines('open("t3code://app");'),
+      [web("command.ts")]: lines('run("t3code");'),
+      "build.yaml": lines("job:", "  steps: build", "  secrets: none"),
       [web("hook.ts")]: lines(...context, ...context),
       [web("deleted.ts")]: lines("theirs", '"https://old.example.com"', ...context),
       "apps/mobile/src/kept.ts": lines("T3 Code"),
       [cli("help.ts")]: lines(help),
       [cli("kept.ts")]: lines('help("Update T3 Code");'),
-      [catalog("en")]: JSON.stringify({ k1: "Open T3 Code", k2: "Close" }),
-      [catalog("es")]: JSON.stringify({ k1: "Abrir T3 Code", k2: "Cerrar" }),
+      [catalog("en")]: JSON.stringify({
+        k1: "Open T3 Code",
+        k2: "Close",
+        k5: use("t3", "Run", " "),
+      }),
+      [catalog("es")]: JSON.stringify({ k1: "Abrir T3 Code", k2: "Cerrar", k5: use("t3", "Usa ") }),
     },
     "T3 one",
   );
@@ -88,6 +96,8 @@ before(() => {
       [web("both.ts")]: lines(...context, "limit = 2", ...context),
       [web("space.ts")]: lines('join(";");'),
       [web("scheme.ts")]: lines('open("t3code://app/home");'),
+      [web("command.ts")]: lines('run("t3");'),
+      "build.yaml": lines("job:", "  steps: test", "  secrets: none"),
       [web("hook.ts")]: lines("theirs", ...context, ...context),
       [web("deleted.ts")]: lines("theirs changed", '"https://old.example.com"', ...context),
       [web("added.ts")]: lines(
@@ -112,6 +122,8 @@ before(() => {
       [web("both.ts")]: lines(...context, "limit = 9", ...context),
       [web("space.ts")]: lines('join(" ");'),
       [web("scheme.ts")]: lines('open("bridgecode://app");'),
+      [web("command.ts")]: lines('run("bridgecode");'),
+      "build.yaml": lines("job:", "  steps: build", "secrets: none"),
       [web("hook.ts")]: lines(
         ...context,
         ...context,
@@ -134,9 +146,10 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.match(out, /Database version 1 to 2/u);
     NodeAssert.match(out, /^New web address: new\.example\.com in apps\/web\/src\/added\.ts$/mu);
     NodeAssert.doesNotMatch(out, /old\.example\.com/u);
-    NodeAssert.match(out, /left to judgment 3\n/u);
-    for (const name of ["both", "space", "scheme"])
+    NodeAssert.match(out, /left to judgment 5\n/u);
+    for (const name of ["both", "space", "scheme", "command"])
       NodeAssert.match(out, new RegExp(`^ {2}apps/web/src/${name}\\.ts: 1 conflicting`, "mu"));
+    NodeAssert.match(out, /^ {2}build\.yaml: 1 conflicting/mu);
     NodeAssert.equal(git("status", "--porcelain"), "");
   });
 
@@ -177,8 +190,9 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.equal(NodeFS.existsSync(NodePath.join(repo, web("deleted.ts"))), false);
     NodeAssert.match(read(web("both.ts")), /^<{7} [\s\S]*limit = 9[\s\S]*limit = 2[\s\S]*^>{7} /mu);
     const marked = git("grep", "-l", "^<<<<<<< ");
-    NodeAssert.deepEqual(marked.split("\n"), ["both.ts", "scheme.ts", "space.ts"].map(web));
-    write({ [web("space.ts")]: "settled\n", [web("scheme.ts")]: "settled\n" });
+    const judged = ["command.ts", "scheme.ts", "space.ts"].map(web).concat("build.yaml");
+    NodeAssert.deepEqual(marked.split("\n").toSorted(), [web("both.ts"), ...judged].toSorted());
+    write(Object.fromEntries(judged.map((path) => [path, "settled\n"])));
     NodeAssert.equal(JSON.parse(read("scripts/t3-base.json")).version, "0.1.2");
     for (const path of VERSIONED) NodeAssert.equal(JSON.parse(read(path)).version, "0.1.2");
   });
@@ -187,15 +201,21 @@ test("an update, from the merge to a clean check", async (t) => {
     "G25.C5 translations come back under our name, and the check names a skipped step",
     () => {
       // What the generator leaves: our English under new keys, untranslated.
-      const english = { n1: "Open Bridgecode", k2: "Close", k4: "Save" };
+      const english = {
+        n1: "Open Bridgecode",
+        k2: "Close",
+        k4: "Save",
+        n5: use("bcode", "Run "),
+      };
       write({ [catalog("en")]: JSON.stringify(english), [catalog("es")]: JSON.stringify(english) });
-      NodeAssert.match(run("check", "app-before").out, /^3 translation\(s\) lost: .*es\.json/mu);
+      NodeAssert.match(run("check", "app-before").out, /^4 translation\(s\) lost: .*es\.json/mu);
       const { status, out } = run("catalogs", "app-before");
       NodeAssert.equal(status, 0, out);
       NodeAssert.deepEqual(JSON.parse(read(catalog("es"))), {
         n1: "Abrir Bridgecode",
         k2: "Cerrar",
         k4: "Guardar",
+        n5: use("bcode", "Usa "),
       });
     },
   );
@@ -211,6 +231,10 @@ test("an update, from the merge to a clean check", async (t) => {
       };
       only(/^conflict markers: apps\/web\/src\/both\.ts/u);
       write({ [web("both.ts")]: lines(...context, "limit = 9", ...context) });
+      // One line forgotten after the rest was settled, in any kind of text file.
+      write({ "tools/leftover.py": lines("a = 1", ">>>>>>> theirs") });
+      only(/^conflict markers: tools\/leftover\.py/u);
+      write({ "tools/leftover.py": null });
       write({ [web("added.ts")]: lines('hello("T3 Code");') });
       only(/^T3's name: apps\/web\/src\/added\.ts/u);
       // The interface never says it, whatever the command line keeps.
@@ -225,8 +249,26 @@ test("an update, from the merge to a clean check", async (t) => {
       only(/^T3's name: apps\/server\/src\/cli\/kept\.ts: help\("Quit T3 Code"\);/u);
       // The update's record is where a person decides that such a line stays.
       const record = "docs/internals/t3-updates/0.1.2.md";
-      write({ [record]: '- `help("Quit T3 Code");`\n' });
+      const decide = (path, line) =>
+        write({
+          [record]: lines(
+            "# T3 Code 0.1.2",
+            "",
+            "## T3's name kept",
+            "",
+            "```text",
+            path,
+            line,
+            "```",
+          ),
+        });
+      decide(cli("kept.ts"), 'help("Quit T3 Code");');
       NodeAssert.equal(run("check", "app-before").status, 0);
+      // Only that whole line, and only in that file.
+      decide(cli("kept.ts"), 'help("Quit T3 Code"); // and more');
+      only(/^T3's name: apps\/server\/src\/cli\/kept\.ts/u);
+      decide(cli("other.ts"), 'help("Quit T3 Code");');
+      only(/^T3's name: apps\/server\/src\/cli\/kept\.ts/u);
       write({ [record]: null, [cli("kept.ts")]: kept, [web("ours.ts")]: null });
       only(/^lost from app-before: apps\/web\/src\/ours\.ts/u);
       write({ [web("ours.ts")]: lines("ours"), [web("hook.ts")]: lines("theirs") });

@@ -13618,34 +13618,34 @@
   ],
   "9d9b9624c7bd95df": "Andere Ordner",
   "4716b4ea2f336de9": [
-    "Added to ",
+    "Zu ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Open a new terminal to use",
+    " hinzugefügt. Öffne ein neues Terminal, um",
     " ",
     {
       "t": "code",
       "i": 2,
       "c": "bcode"
     },
-    "."
+    " zu verwenden."
   ],
   "c797d2f235435b39": [
-    "Use ",
+    "Verwende ",
     {
       "t": "code",
       "i": 1,
       "c": "bcode"
     },
-    " from any terminal. Adds one line to",
+    " in jedem Terminal. Fügt eine Zeile zu",
     " ",
     {
       "i": 2,
       "v": "v"
     },
-    "."
+    " hinzu."
   ],
   "f5d986fad54b4670": "Zu PATH hinzufügen",
   "7f5a37821edc1814": "Erlaubt",
@@ -16447,13 +16447,13 @@
   "efa55bbb1d3aa45e": "Änderungen prüfen",
   "3e02b74615e20d82": "Manuelle Einrichtung",
   "8618310c34bb695d": [
-    "Turn capture off in Bridgecode to stop it. Remove the shortcut from",
-    " ",
+    "Deaktiviere die Aufnahme in Bridgecode, um sie zu beenden. Entferne das Tastenkürzel aus ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    ", ",
+    "um die Tasten freizugeben."
   ],
   "4bf700ad94c0c486": "Ich habe das Tastenkürzel hinzugefügt",
   "cfbbe439fd61d6dd": "Zu verbindendes ChatGPT-Konto",

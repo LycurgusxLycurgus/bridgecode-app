@@ -13417,12 +13417,12 @@
   ],
   "9d9b9624c7bd95df": "Andra mappar",
   "4716b4ea2f336de9": [
-    "Added to ",
+    "Tillagd i ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Open a new terminal to use",
+    ". Öppna en ny terminal för att använda",
     " ",
     {
       "t": "code",
@@ -13432,13 +13432,13 @@
     "."
   ],
   "c797d2f235435b39": [
-    "Use ",
+    "Använd ",
     {
       "t": "code",
       "i": 1,
       "c": "bcode"
     },
-    " from any terminal. Adds one line to",
+    " från valfri terminal. Lägger till en rad i",
     " ",
     {
       "i": 2,
@@ -16304,13 +16304,13 @@
   "efa55bbb1d3aa45e": "Granska ändringar",
   "3e02b74615e20d82": "Manuell konfiguration",
   "8618310c34bb695d": [
-    "Turn capture off in Bridgecode to stop it. Remove the shortcut from",
-    " ",
+    "Stäng av inspelning i Bridgecode för att stoppa den. Ta bort kortkommandot från ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    " ",
+    "för att frigöra tangenterna."
   ],
   "4bf700ad94c0c486": "Jag har lagt till kortkommandot",
   "cfbbe439fd61d6dd": "ChatGPT-konto att ansluta",

@@ -14635,12 +14635,12 @@
   ],
   "9d9b9624c7bd95df": "Inne foldery",
   "4716b4ea2f336de9": [
-    "Added to ",
+    "Dodano do ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Open a new terminal to use",
+    ". Otwórz nowy terminal, aby użyć",
     " ",
     {
       "t": "code",
@@ -14650,13 +14650,13 @@
     "."
   ],
   "c797d2f235435b39": [
-    "Use ",
+    "Używaj ",
     {
       "t": "code",
       "i": 1,
       "c": "bcode"
     },
-    " from any terminal. Adds one line to",
+    " z dowolnego terminala. Dodaje jedną linię do",
     " ",
     {
       "i": 2,
@@ -17802,13 +17802,13 @@
   "efa55bbb1d3aa45e": "Przejrzyj zmiany",
   "3e02b74615e20d82": "Konfiguracja ręczna",
   "8618310c34bb695d": [
-    "Turn capture off in Bridgecode to stop it. Remove the shortcut from",
-    " ",
+    "Wyłącz przechwytywanie w Bridgecode, aby to zatrzymać. Usuń skrót z ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    " ",
+    "aby zwolnić klawisze."
   ],
   "4bf700ad94c0c486": "Dodałem skrót",
   "cfbbe439fd61d6dd": "Konto ChatGPT do połączenia",

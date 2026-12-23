@@ -12906,34 +12906,32 @@
   ],
   "9d9b9624c7bd95df": "その他のフォルダー",
   "4716b4ea2f336de9": [
-    "Added to ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Open a new terminal to use",
+    " に追加しました。",
     " ",
     {
       "t": "code",
       "i": 2,
       "c": "bcode"
     },
-    "."
+    " を使うには新しいターミナルを開いてください。"
   ],
   "c797d2f235435b39": [
-    "Use ",
     {
       "t": "code",
       "i": 1,
       "c": "bcode"
     },
-    " from any terminal. Adds one line to",
+    " をどのターミナルからでも使えるようにします。",
     " ",
     {
       "i": 2,
       "v": "v"
     },
-    "."
+    " に 1 行追加します。"
   ],
   "f5d986fad54b4670": "PATH に追加",
   "7f5a37821edc1814": "許可済み",
@@ -15549,13 +15547,13 @@
   "efa55bbb1d3aa45e": "変更を確認",
   "3e02b74615e20d82": "手動セットアップ",
   "8618310c34bb695d": [
-    "Turn capture off in Bridgecode to stop it. Remove the shortcut from",
-    " ",
+    "停止するには Bridgecode でキャプチャをオフにしてください。キーを解放するには ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    " ",
+    "からショートカットを削除してください。"
   ],
   "4bf700ad94c0c486": "ショートカットを追加しました",
   "cfbbe439fd61d6dd": "接続する ChatGPT アカウント",

@@ -75,6 +75,19 @@ const packages = NodeFS.readdirSync("packages").map((name) => `packages/${name}`
 const folders = ["apps/web", "apps/desktop", ...packages].filter((folder) =>
   NodeFS.existsSync(NodePath.join(folder, "src")),
 );
+// Folders beside src that have tests, such as replays. The method in resources has its own test command.
+const beside = (folder) => {
+  const found = NodeFS.readdirSync(folder, { withFileTypes: true })
+    .filter(
+      (entry) => entry.isDirectory() && !/^(?:src|resources|node_modules|dist)$/u.test(entry.name),
+    )
+    .filter(({ name }) =>
+      NodeFS.readdirSync(NodePath.join(folder, name), { recursive: true }).some((file) =>
+        /\.test\.[cm]?[jt]sx?$/u.test(file),
+      ),
+    );
+  return found.map(({ name }) => `${name}/`);
+};
 const parts = Array.from({ length: SERVER_PARTS }, (_, i) => `${i + 1}/${SERVER_PARTS}`);
 const first = await pool(
   [
@@ -86,6 +99,12 @@ const first = await pool(
       name: `all ${folder}`,
       run: () => vitest(ours, folder, ["src", "--maxWorkers=2"]),
     })),
+    ...["apps/server", ...folders]
+      .filter((folder) => beside(folder).length > 0)
+      .map((folder) => ({
+        name: `all ${folder} beside src`,
+        run: () => vitest(ours, folder, [...beside(folder), "--maxWorkers=2"]),
+      })),
     {
       name: "all apps/web in a browser",
       run: () => vitest(ours, "apps/web", [".browser.test.", "--maxWorkers=2"]),
