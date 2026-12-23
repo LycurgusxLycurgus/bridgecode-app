@@ -52,3 +52,41 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
     }
   },
 );
+
+it.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "uses a POSIX fallback only when Node is missing and keeps native agent guards first",
+  () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "Bridgecode user's project "));
+    try {
+      NodeFS.mkdirSync(NodePath.join(dir, ".bridgecode"));
+      NodeFS.writeFileSync(NodePath.join(dir, ".bridgecode", "installation.json"), "{}");
+      Spine.prepareBridgecodeBin(dir);
+      const run = (PATH: string, command: string, args: string[] = []) =>
+        NodeChildProcess.spawnSync(command, args, {
+          cwd: dir,
+          env: Spine.bridgecodeEnvironment(
+            { PATH },
+            { threadId: "path-child", cwd: dir, delegated: true, worktreePath: null },
+          ),
+          encoding: "utf8",
+        });
+      for (const agent of ["codex", "claude"]) {
+        const result = run("", agent);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain("bridgecode_dispatch");
+      }
+      const arg = "a b '$HOME' *";
+      const result = run("", "node", [
+        "-p",
+        "process.env.ELECTRON_RUN_AS_NODE + process.argv[1]",
+        arg,
+      ]);
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe("1" + arg);
+      NodeFS.writeFileSync(NodePath.join(dir, "node"), "#!/bin/sh\necho system\n", { mode: 0o755 });
+      expect(run(dir, "node").stdout.trim()).toBe("system");
+    } finally {
+      NodeFS.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

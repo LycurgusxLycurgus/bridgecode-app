@@ -2902,7 +2902,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
     buildConfig.mac = {
-      target: target === "dmg" ? [target, "zip"] : [target],
+      // Auto-updates need a ZIP. A local DMG without a publish feed is self-contained.
+      target: target === "dmg" && (signed || buildConfig.publish) ? [target, "zip"] : [target],
       icon: "icon.icns",
       category: "public.app-category.developer-tools",
       extendInfo: {
@@ -3656,8 +3657,35 @@ export class MacPackagedAppMissingError extends Schema.TaggedError<MacPackagedAp
   }
 }
 
+export class MacResourceMissingError extends Schema.TaggedError<MacResourceMissingError>()(
+  "MacResourceMissingError",
+  { file: Schema.String },
+) {
+  override get message(): string {
+    return `Bridgecode for Mac is missing a required resource: ${this.file}`;
+  }
+}
+
+export const requiredMacResources = [
+  "bridgecode/package.json",
+  "bridgecode/payload-manifest.json",
+  "bridgecode/bin/bridgecode.mjs",
+  "bridgecode/engine/engine.mjs",
+  "bridgecode/src/manifest.mjs",
+  "bridgecode/editions/claude/CLAUDE.md",
+  "bridgecode/editions/codex/AGENTS.md",
+  "bridgecode/editions/fusion/CLAUDE.md",
+  "resource-monitor/t3-resource-monitor",
+  "apple-speech/t3-apple-speech",
+  "icon.icns",
+] as const;
+
 export const validateMacPackagedPayload = Effect.fn("desktopArtifact.validateMacPackagedPayload")(
-  function* (input: { readonly stageDistDir: string; readonly verbose?: boolean }) {
+  function* (input: {
+    readonly stageDistDir: string;
+    readonly verbose?: boolean;
+    readonly crossArch?: boolean;
+  }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const asarPaths: string[] = [];
@@ -3675,7 +3703,16 @@ export const validateMacPackagedPayload = Effect.fn("desktopArtifact.validateMac
       return yield* new MacPackagedAppMissingError({ stageDistDir: input.stageDistDir });
     }
     for (const asarPath of asarPaths) {
-      yield* verifyPackagedBundleIsSelfContained({ asarPath, verbose: input.verbose ?? false });
+      if (!input.crossArch) {
+        yield* verifyPackagedBundleIsSelfContained({ asarPath, verbose: input.verbose ?? false });
+      }
+      for (const relative of ["app.asar", ...requiredMacResources]) {
+        const file = path.join(path.dirname(asarPath), relative);
+        const info = yield* fs.stat(file).pipe(Effect.orElseSucceed(() => null));
+        if (info?.type !== "File" || Number(info.size) === 0) {
+          return yield* new MacResourceMissingError({ file });
+        }
+      }
     }
     yield* Effect.log(
       `[desktop-artifact] Validated macOS payload (${String(asarPaths.length)} app bundle(s)).`,
@@ -4228,9 +4265,12 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   ) {
     yield* validateLinuxPackagedPayload({ stageDistDir, verbose: options.verbose });
   }
-  // x64 builds on arm64 runners; the arm64 check covers the shared JS bundle.
-  if (options.platform === "mac" && options.arch === "arm64" && hostPlatform === "darwin") {
-    yield* validateMacPackagedPayload({ stageDistDir, verbose: options.verbose });
+  if (options.platform === "mac" && hostPlatform === "darwin") {
+    yield* validateMacPackagedPayload({
+      stageDistDir,
+      verbose: options.verbose,
+      crossArch: options.arch !== "universal" && options.arch !== (yield* HostProcess.Architecture),
+    });
   }
 
   const copiedArtifacts = yield* copyDesktopBuildArtifacts(
@@ -4357,7 +4397,7 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Build a desktop artifact for T3 Code."),
+  Command.withDescription("Build a desktop artifact for Bridgecode."),
   Command.withHandler((input) => Effect.flatMap(resolveBuildOptions(input), buildDesktopArtifact)),
 );
 

@@ -138,8 +138,9 @@ const realPath = (file: string): string | null => {
   }
 };
 
-const samePath = (a: string, b: string) =>
-  NodePath.relative(a, b) === "" || a.toLowerCase() === b.toLowerCase();
+// realpath resolves aliases on default APFS. Preserve distinct names on case-sensitive volumes.
+const pathKey = (path: string) => (NodePath.sep === "/" ? path : path.toLowerCase());
+const samePath = (a: string, b: string) => NodePath.relative(pathKey(a), pathKey(b)) === "";
 
 // ── Processes ──
 
@@ -151,23 +152,30 @@ interface ProcessResult {
 
 const runProcess = (file: string, args: ReadonlyArray<string>, cwd: string, input?: string) =>
   Effect.callback<ProcessResult>((resume) => {
-    const child = NodeChildProcess.execFile(
-      file,
-      [...args],
-      {
-        cwd,
-        encoding: "utf8",
-        windowsHide: true,
-        maxBuffer: 16 * 1024 * 1024,
-        // The server may run inside Electron, whose executable is not a plain Node.
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      },
-      (error, stdout, stderr) => {
-        const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
-        // A spawn failure (no such program) has a string code; it is a failed run all the same.
-        resume(Effect.succeed({ status: code, stdout, stderr }));
-      },
-    );
+    let child: NodeChildProcess.ChildProcess;
+    try {
+      child = NodeChildProcess.execFile(
+        file,
+        [...args],
+        {
+          cwd,
+          encoding: "utf8",
+          windowsHide: true,
+          maxBuffer: 16 * 1024 * 1024,
+          // The server may run inside Electron, whose executable is not a plain Node.
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        },
+        (error, stdout, stderr) => {
+          const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
+          // A spawn failure (no such program) has a string code; it is a failed run all the same.
+          resume(Effect.succeed({ status: code, stdout, stderr }));
+        },
+      );
+    } catch (error) {
+      // Darwin can throw ENOTDIR synchronously if the selected folder was replaced by a file.
+      resume(Effect.succeed({ status: 1, stdout: "", stderr: String(error) }));
+      return;
+    }
     if (input !== undefined) child.stdin?.end(input);
     return Effect.sync(() => {
       child.kill();
@@ -252,9 +260,9 @@ export function bridgecodeEnvironment(
     return environment;
   return {
     ...environment,
-    PATH: [nodeShimDir, environment.PATH ?? environment.Path ?? "", nodeFallbackDir ?? ""].join(
-      NodePath.delimiter,
-    ),
+    PATH: [nodeShimDir, environment.PATH ?? environment.Path, nodeFallbackDir]
+      .filter(Boolean)
+      .join(NodePath.delimiter),
   };
 }
 /** Reviewer and planner threads, bound when their turn's policy is read from their call's journal. */
@@ -1987,7 +1995,7 @@ export const makeInstaller = (input: {
       const root = realPath(projectRoot);
       if (root === null)
         return Effect.succeed(failure(`The project folder ${projectRoot} is missing.`));
-      const key = root.toLowerCase();
+      const key = pathKey(root);
       let lock = locks.get(key);
       if (!lock) {
         lock = Semaphore.makeUnsafe(1);
@@ -2547,7 +2555,14 @@ export const makeInstaller = (input: {
 const bundledPackageRoot = (): string | null => {
   const configured = process.env.BRIDGECODE_PACKAGE_ROOT;
   if (configured !== undefined) return configured;
-  const beside = NodePath.join(NodePath.dirname(process.execPath), "resources", "bridgecode");
+  // Electron's run-as-Node process doesn't expose process.resourcesPath. A Mac app's
+  // executable is in Contents/MacOS, one level below its sibling Resources folder.
+  const bin = NodePath.dirname(process.execPath);
+  const resources =
+    NodePath.basename(bin) === "MacOS" && NodePath.basename(NodePath.dirname(bin)) === "Contents"
+      ? NodePath.join(bin, "..", "Resources")
+      : NodePath.join(bin, "resources");
+  const beside = NodePath.join(resources, "bridgecode");
   return NodeFS.existsSync(NodePath.join(beside, "engine", "engine.mjs")) ? beside : null;
 };
 const unavailable = (reason: string): InstallNotice =>
@@ -2581,6 +2596,17 @@ export function prepareBridgecodeBin(stateDir: string): void {
   NodeFS.rmSync(NodePath.join(nodeShimDir, "node.cmd"), { force: true });
   nodeFallbackDir = NodePath.join(stateDir, "bridgecode", "node");
   NodeFS.mkdirSync(nodeFallbackDir, { recursive: true });
+  if (NodePath.sep === "/") {
+    const launcher = NodePath.join(nodeFallbackDir, "node");
+    const executable = process.execPath.replaceAll("'", "'\\''");
+    NodeFS.writeFileSync(
+      launcher,
+      `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '${executable}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    NodeFS.chmodSync(launcher, 0o755);
+    return;
+  }
   NodeFS.writeFileSync(
     NodePath.join(nodeFallbackDir, "node.cmd"),
     `@set ELECTRON_RUN_AS_NODE=1\r\n@"${process.execPath}" %*\r\n`,
@@ -2632,7 +2658,7 @@ const projectMark = (stateDir: string, kind: "declined" | "offered", projectRoot
     "bridgecode",
     kind,
     NodeCrypto.createHash("sha256")
-      .update((realPath(projectRoot) ?? projectRoot).toLowerCase())
+      .update(pathKey(realPath(projectRoot) ?? projectRoot))
       .digest("hex"),
   );
 const declinePath = (stateDir: string, projectRoot: string) =>
@@ -2666,7 +2692,10 @@ export const openProject = Effect.fn("BridgecodeSpine.openProject")(function* (i
   const gitContext: "root" | "inside" | "none" =
     repo.status !== 0
       ? "none"
-      : realPath(repo.stdout.trim())?.toLowerCase() === realPath(input.projectRoot)?.toLowerCase()
+      : samePath(
+            realPath(repo.stdout.trim()) ?? repo.stdout.trim(),
+            realPath(input.projectRoot) ?? input.projectRoot,
+          )
         ? "root"
         : "inside";
   yield* Effect.logInfo("Bridgecode install offer shown", { projectRoot: input.projectRoot });

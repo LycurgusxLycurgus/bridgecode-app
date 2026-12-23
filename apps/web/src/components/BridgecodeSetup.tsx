@@ -319,12 +319,14 @@ export function BridgecodeSetup({
           },
         }).then((result) => {
           if (result._tag === "Success" && result.value.state === "ready") {
-            const fallback = unavailable(providers, "fusion", "cheap")
-              ? unavailable(providers, "fusion", "cheap-100")
+            const edition =
+              rootUnavailable(providers, "fusion") && codexSignedIn(providers) ? "codex" : "fusion";
+            const fallback = unavailable(providers, edition, "cheap")
+              ? unavailable(providers, edition, "cheap-100")
                 ? "off"
                 : "cheap-100"
               : "cheap";
-            setChoice({ ...defaultChoice, cheap: fallback });
+            setChoice({ ...defaultChoice, edition, cheap: fallback });
             setFellBack(fallback !== "cheap");
             setPhase("choice");
           } else {
@@ -372,6 +374,8 @@ export function BridgecodeSetup({
       }
     });
   };
+  const noEdition = rootUnavailable(providers, "fusion") !== null && !codexSignedIn(providers);
+  const canApply = choiceUnavailable(providers, choice) === null;
   const folder = notice.projectRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? notice.projectRoot;
   return (
     <div className="fixed inset-0 z-[1000] grid place-items-center bg-black/60 p-5">
@@ -439,7 +443,15 @@ export function BridgecodeSetup({
                   <div key={file}>+ {file}</div>
                 ))}
               </div>
-              {fellBack && (
+              {noEdition && phase === "choice" && (
+                <p role="status">
+                  <T>
+                    Bridgecode is installed. Connect an agent in Settings → Providers, then choose
+                    your setup in Settings → Engine.
+                  </T>
+                </p>
+              )}
+              {fellBack && canApply && (
                 <p>
                   <T>
                     cheapGPT cheap is unavailable for the signed-in providers; a runnable fallback
@@ -447,7 +459,7 @@ export function BridgecodeSetup({
                   </T>
                 </p>
               )}
-              {phase !== "held" && (
+              {phase !== "held" && !noEdition && (
                 <ChoicePicker value={choice} onChange={setChoice} providers={providers} />
               )}
               {phase === "held" && (
@@ -456,7 +468,7 @@ export function BridgecodeSetup({
                   <TaskFatePicker tasks={tasks} fates={fates} onChange={setFates} />
                 </>
               )}
-              {phase === "changing" ? (
+              {phase === "choice" && noEdition ? null : phase === "changing" ? (
                 <p role="status">
                   <T>Applying your choice…</T>
                 </p>
@@ -464,8 +476,7 @@ export function BridgecodeSetup({
                 <button
                   className="bg-bridgecode-ink text-bridgecode-paper dark:bg-bridgecode-paper dark:text-bridgecode-ink"
                   disabled={
-                    choiceUnavailable(providers, choice) !== null ||
-                    (phase === "held" && tasks.some((task) => !fates[task.slug]))
+                    !canApply || (phase === "held" && tasks.some((task) => !fates[task.slug]))
                   }
                   onClick={() =>
                     phase === "held"
@@ -487,16 +498,21 @@ export function BridgecodeSetup({
               )}
               {phase === "choice" && (
                 <button
-                  disabled={choiceUnavailable(providers, choice) !== null}
+                  className={
+                    noEdition
+                      ? "bg-bridgecode-ink text-bridgecode-paper dark:bg-bridgecode-paper dark:text-bridgecode-ink"
+                      : "ml-2"
+                  }
                   onClick={() =>
-                    choice.edition === "fusion" &&
-                    choice.cheap === "cheap" &&
-                    choice.council === "off"
+                    !canApply ||
+                    (choice.edition === "fusion" &&
+                      choice.cheap === "cheap" &&
+                      choice.council === "off")
                       ? onClose()
                       : void apply(false, true)
                   }
                 >
-                  <T>Close</T>
+                  {canApply ? gt("Close") : gt("Finish later")}
                 </button>
               )}
             </>
@@ -522,7 +538,9 @@ export function BridgecodeSetup({
                 <T>Bridgecoded.</T>
               </h2>
               <p>
-                <T>CLAUDE.md is in place. Your project is ready to cross.</T>
+                {choice.edition === "codex"
+                  ? gt("AGENTS.md is in place. Your project is ready to cross.")
+                  : gt("CLAUDE.md is in place. Your project is ready to cross.")}
               </p>
               <button
                 className="bg-bridgecode-ink text-bridgecode-paper dark:bg-bridgecode-paper dark:text-bridgecode-ink"

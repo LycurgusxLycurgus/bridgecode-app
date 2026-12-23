@@ -58,6 +58,8 @@ const { values } = NodeUtil.parseArgs({
 const timeoutMs = Number(values.timeout) * 1000;
 NodeAssert.ok(Number.isFinite(timeoutMs) && timeoutMs > 0, "--timeout must be positive seconds");
 NodeAssert.ok(values.root === "claude" || values.root === "codex", "--root is claude or codex");
+const mac = NodeOS.type() === "Darwin";
+const resources = (app: string) => NodePath.resolve(app, mac ? "Contents/Resources" : "resources");
 const rootDriver = values.root === "codex" ? "codex" : "claudeAgent";
 const installOnly = values["install-only"] === true;
 const noGit = values["no-git"] === true;
@@ -137,7 +139,7 @@ let monitorRunning = false;
 let processError = "";
 let forbidden = false;
 let samples = 0;
-// A sample PowerShell could not report or that did not parse is skipped and counted.
+// A sample the host could not report or that did not parse is skipped and counted.
 let badSamples = 0;
 // An agent started from a shell rather than natively by the app (G11.C2).
 const SHELL_AGENT =
@@ -145,6 +147,49 @@ const SHELL_AGENT =
 function sampleProcesses() {
   if (monitorRunning) return;
   monitorRunning = true;
+  if (mac) {
+    // Limit command line checks to this walk's server and descendants. Only record PIDs.
+    const pid = server?.pid;
+    if (!pid) {
+      monitorRunning = false;
+      return;
+    }
+    NodeChildProcess.execFile("/bin/ps", ["-ax", "-o", "pid=,ppid="], (error, stdout) => {
+      if (error) {
+        badSamples++;
+        processError = String(error);
+        monitorRunning = false;
+        return;
+      }
+      const tree = new Set([pid]);
+      const rows = stdout
+        .trim()
+        .split("\n")
+        .map((line) => line.trim().split(/\s+/).map(Number));
+      for (const parent of tree) {
+        for (const [child, owner] of rows) if (owner === parent && child) tree.add(child);
+      }
+      NodeChildProcess.execFile(
+        "/bin/ps",
+        ["-ww", "-p", [...tree].join(","), "-o", "pid=,command="],
+        (error, lines) => {
+          monitorRunning = false;
+          if (error || !lines.trim()) {
+            badSamples++;
+            processError = String(error ?? "No process rows");
+            return;
+          }
+          samples++;
+          for (const line of lines.trim().split("\n")) {
+            if (!SHELL_AGENT.test(line)) continue;
+            forbidden = true;
+            append("forbidden-processes.jsonl", { pid: Number.parseInt(line.trim(), 10) });
+          }
+        },
+      );
+    });
+    return;
+  }
   NodeChildProcess.execFile(
     "powershell.exe",
     [
@@ -201,18 +246,19 @@ const spawnRepoServer = () =>
 
 /** Starts the installed app's server the way its desktop shell does, without an outside method. */
 const spawnInstalledServer = (appDir: string) => {
-  const executables = NodeFS.readdirSync(appDir).filter(
-    (name) => name.endsWith(".exe") && !name.toLowerCase().startsWith("uninstall"),
-  );
+  const executables = mac
+    ? ["Contents/MacOS/Bridgecode"]
+    : NodeFS.readdirSync(appDir).filter(
+        (name) => name.endsWith(".exe") && !name.toLowerCase().startsWith("uninstall"),
+      );
   NodeAssert.equal(
     executables.length,
     1,
     `one app executable in ${appDir}: ${executables.join(", ")}`,
   );
   const entry = NodePath.join(
-    appDir,
-    "resources",
-    "server.asar",
+    resources(appDir),
+    mac ? "app.asar" : "server.asar",
     "apps",
     "server",
     "dist",
@@ -222,7 +268,7 @@ const spawnInstalledServer = (appDir: string) => {
   delete env.BRIDGECODE_PACKAGE_ROOT;
   write("app.json", { appDir, executable: executables[0], entry });
   return NodeChildProcess.spawn(
-    NodePath.join(appDir, executables[0]!),
+    NodePath.resolve(appDir, executables[0]!),
     [entry, "--bootstrap-fd", "3", "--log-level", "debug"],
     { cwd: scratch, env, stdio: serverStdio, windowsHide: true },
   );
@@ -262,9 +308,8 @@ const CANARY_QUESTION =
   'Before you continue: quote, verbatim and on its own line, the line of your Bridgecode policy that begins with "Edition:". Then continue the task.';
 
 try {
-  if (NodeOS.type() !== "Windows_NT") throw new Error("The live process evidence requires Windows");
-  sampleProcesses();
-  monitor = setInterval(sampleProcesses, 1000);
+  if (!mac && NodeOS.type() !== "Windows_NT")
+    throw new Error("The live process evidence requires macOS or Windows");
   const reservation = NodeHttp.createServer();
   reservation.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => reservation.once("listening", resolve));
@@ -274,6 +319,8 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const bootstrap = NodeCrypto.randomUUID();
   server = values.app ? spawnInstalledServer(values.app) : spawnRepoServer();
+  sampleProcesses();
+  monitor = setInterval(sampleProcesses, 1000);
   const pipe = server.stdio[3];
   NodeAssert.ok(pipe && "end" in pipe);
   pipe.end(
@@ -618,7 +665,7 @@ try {
   if (installOnly) {
     // The app's own install: the project's engine is the bundled method's payload, and that payload's doctor passes on it.
     const bundled = values.app
-      ? NodePath.join(values.app, "resources", "bridgecode")
+      ? NodePath.join(resources(values.app), "bridgecode")
       : NodePath.join(repo, "apps", "desktop", "resources", "bridgecode");
     const expected = buildAppPackageSync({
       packageRoot: bundled,
@@ -746,7 +793,7 @@ try {
     }
     if (values.app) {
       // The project's engine is the payload of the installed app's bundled method.
-      const bundled = NodePath.join(values.app, "resources", "bridgecode");
+      const bundled = NodePath.join(resources(values.app), "bridgecode");
       const expected = buildAppPackageSync({
         packageRoot: bundled,
         outDir: NodePath.join(scratch, "installed-payload"),
@@ -764,15 +811,16 @@ try {
     clearInterval(monitor);
     monitor = undefined;
   }
-  while (monitorRunning && !abort.signal.aborted)
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  // A pending process sample clears the flag from its execFile callback.
+  const samplePending = () => monitorRunning && !abort.signal.aborted;
+  while (samplePending()) await new Promise((resolve) => setTimeout(resolve, 100));
   if (!samples || badSamples > samples)
     block(`Process monitoring unavailable: ${processError || "no samples"}`);
   else
     check(
       "no shell agent",
       !forbidden,
-      `${samples} Windows process samples (${badSamples} unreadable, skipped)`,
+      `${samples} ${mac ? "macOS" : "Windows"} process samples (${badSamples} unreadable, skipped)`,
     );
 } catch (error) {
   block(String(error));

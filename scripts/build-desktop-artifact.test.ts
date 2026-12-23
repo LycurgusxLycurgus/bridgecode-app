@@ -50,6 +50,8 @@ import {
   LinuxBrowserSecretHostError,
   LinuxPackagedAppMissingError,
   MacPackagedAppMissingError,
+  MacResourceMissingError,
+  requiredMacResources,
   stageBrowserSecret,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
@@ -255,7 +257,12 @@ const makePackagedAppFixture = Effect.fn("test.makePackagedAppFixture")(function
   yield* Effect.promise(() =>
     createPackageWithOptions(sourceDir, path.join(resourcesDir, "app.asar"), {}),
   );
-  return { stageDistDir } as const;
+  for (const relative of requiredMacResources) {
+    const file = path.join(resourcesDir, relative);
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, "fixture");
+  }
+  return { stageDistDir, resourcesDir } as const;
 });
 
 it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
@@ -1556,6 +1563,24 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
         assert.instanceOf(error, BundleNotSelfContainedError);
         assert.include(error.output, "t3code-deliberately-missing-package");
+      }),
+    ),
+  );
+
+  it.effect("rejects a cross-built Mac app missing its engine", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makePackagedAppFixture({});
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const file = path.join(fixture.resourcesDir, "bridgecode/engine/engine.mjs");
+        yield* fs.remove(file);
+        const error = yield* validateMacPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          crossArch: true,
+        }).pipe(Effect.flip);
+        assert.instanceOf(error, MacResourceMissingError);
+        assert.equal(error.file, file);
       }),
     ),
   );

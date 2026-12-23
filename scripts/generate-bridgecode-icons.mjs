@@ -25,17 +25,27 @@ const chunk = (type, data) => {
   sum.writeUInt32BE(crc(Buffer.concat([name, data])));
   return Buffer.concat([length, name, data, sum]);
 };
-function png(size) {
+// The macOS 1024 pt canvas has an inset 824 pt continuous-corner plate.
+// Keep the bridge on a 48 pt grid, with room for its feet above the lower corners.
+function macPixel(x, y, ink) {
+  const edge = (Math.abs(x + 0.5 - 512) ** 5 + Math.abs(y + 0.5 - 512) ** 5) ** 0.2 - 412;
+  const opacity = Math.max(0, Math.min(1, 0.5 - edge));
+  const shade = Math.round(
+    14 + (23 * (924 - y)) / 824 + 32 * Math.max(0, 1 - Math.abs(edge + 2) / 2),
+  );
+  return ink ? [251, 251, 249, 255] : [shade, shade, shade, Math.round(255 * opacity)];
+}
+function png(size, mac = false) {
   const rows = Buffer.alloc((size * 4 + 1) * size);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const gx = Math.floor((x * 16) / size),
-        gy = Math.floor((y * 16) / size);
+      const gx = mac ? Math.floor((x - 128) / 48) : Math.floor((x * 16) / size),
+        gy = mac ? Math.floor((y - 104) / 48) : Math.floor((y * 16) / size);
       const ink = rects.some(
         ([rx, ry, w, h]) => gx >= rx && gx < rx + w && gy >= ry && gy < ry + h,
       );
       const offset = y * (size * 4 + 1) + 1 + x * 4;
-      rows.set(ink ? [251, 251, 249, 255] : [17, 17, 17, 255], offset); // white mark on a black plate
+      rows.set(mac ? macPixel(x, y, ink) : ink ? [251, 251, 249, 255] : [17, 17, 17, 255], offset); // white mark on a black plate
     }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size);
@@ -83,3 +93,11 @@ for (const path of [
   "assets/dev/blueprint-windows.ico",
 ])
   NodeFS.writeFileSync(new URL(`../${path}`, import.meta.url), ico());
+
+const macIcon = png(1024, true);
+for (const path of [
+  "assets/prod/black-macos-1024.png",
+  "assets/nightly/nightly-macos-1024.png",
+  "assets/dev/blueprint-macos-1024.png",
+])
+  NodeFS.writeFileSync(new URL(`../${path}`, import.meta.url), macIcon);

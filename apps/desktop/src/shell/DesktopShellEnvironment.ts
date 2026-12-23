@@ -746,6 +746,24 @@ export const make = Effect.gen(function* () {
         budget,
       });
       const { prepared } = discovery;
+      // Finder has no terminal PATH. Prefer the user's login shell and standalone CLI,
+      // then look for the CLI shipped with the Mac desktop clients.
+      if (environment.platform === "darwin" && environment.isPackaged) {
+        const bins = [
+          "/Applications/Codex.app/Contents/Resources",
+          "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+        ];
+        for (const bin of bins) {
+          if (
+            yield* fileSystem
+              .exists(path.join(bin, "codex"))
+              .pipe(Effect.orElseSucceed(() => false))
+          ) {
+            fresh.PATH = mergePathValues(fresh.PATH, bin, environment.platform);
+            break;
+          }
+        }
+      }
       stripAppImagePaths(fresh);
       const patch = Object.fromEntries(
         Object.keys(ShellEnvironmentPatch.fields).map((name) => [name, fresh[name] ?? null]),

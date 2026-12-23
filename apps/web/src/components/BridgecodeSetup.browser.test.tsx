@@ -82,6 +82,31 @@ import {
 } from "./BridgecodeSetup";
 const environmentId = EnvironmentId.make("environment:test");
 describe("Bridgecode setup", () => {
+  it("lets a signed-out user finish later and reach Settings without applying a choice", async () => {
+    using _timers = fakeTimers();
+    state.calls = [];
+    state.providers = [];
+    state.outcome = "ready";
+    const close = vi.fn();
+    await using _screen = await render(
+      <BridgecodeSetup
+        environmentId={environmentId}
+        notice={{ projectRoot: "/Users/test/My Project", state: "offer", notice: "" }}
+        onClose={close}
+      />,
+      { router: false },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(document.body.textContent).toContain("Settings → Providers");
+    const later = [...document.querySelectorAll("button")].find(
+      (item) => item.textContent === "Finish later",
+    );
+    await act(() => later?.click());
+    expect(close).toHaveBeenCalledOnce();
+    expect(state.calls).toEqual(["install"]);
+  });
   it("previews writes and records a cancellation for a non-root folder", async () => {
     state.calls = [];
     state.closed = 0;

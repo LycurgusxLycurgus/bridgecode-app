@@ -195,7 +195,8 @@ export default defineConfig({
         test: {
           name: "unit",
           include: [...defaultInclude, "../../native/kde-snap-shot/src/*.test.ts"],
-          exclude: ["**/node_modules/**", ...domTests],
+          // Bundled CLI tests use node:test and have their own package and release fixtures.
+          exclude: ["**/node_modules/**", "resources/bridgecode/**", ...domTests],
           setupFiles: [
             "../../packages/shared/src/testing/longTempDir.ts",
             "../../packages/shared/src/testing/providerEnv.ts",

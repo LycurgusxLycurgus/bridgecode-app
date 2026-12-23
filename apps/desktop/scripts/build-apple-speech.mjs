@@ -23,9 +23,12 @@ if (hostPlatform !== "darwin") {
   ];
   if (targets === undefined) throw new Error(`Unsupported macOS architecture: ${values.arch}`);
   const root = NodeURL.fileURLToPath(new URL("../../../native/apple-speech/", import.meta.url));
-  const sources = ["AppleSpeech.swift", "AppleSpeechEngine.swift"].map((file) =>
-    NodePath.resolve(root, file),
-  );
+  const sdk = NodeChildProcess.execFileSync("xcrun", ["--sdk", "macosx", "--show-sdk-version"], {
+    encoding: "utf8",
+  });
+  const modern = Number.parseInt(sdk, 10) >= 26;
+  const engine = modern ? "AppleSpeechEngine.swift" : "LegacySpeechEngine.swift";
+  const sources = ["AppleSpeech.swift", engine].map((file) => NodePath.resolve(root, file));
   const output = values.output ?? NodePath.resolve(root, "build", values.arch, "t3-apple-speech");
   let current = false;
   try {
@@ -51,7 +54,7 @@ if (hostPlatform !== "darwin") {
             "5",
             "-parse-as-library",
             "-target",
-            `${target}-apple-macos26.0`,
+            `${target}-apple-macos${modern ? "26.0" : "14.0"}`,
             ...sources,
             "-o",
             slices[index],
@@ -65,9 +68,11 @@ if (hostPlatform !== "darwin") {
       NodeFS.renameSync(temporary, output);
     } catch (cause) {
       if (required)
-        throw new Error("Building the Apple Speech helper requires Xcode 26 or later.", { cause });
+        throw new Error("Building the Apple Speech helper requires the macOS 14 SDK or later.", {
+          cause,
+        });
       console.warn(
-        "Skipping the Apple Speech helper (needs Xcode 26 or later); on-device Mac dictation is unavailable in this build.",
+        "Skipping the Apple Speech helper (needs the macOS 14 SDK or later); on-device Mac dictation is unavailable in this build.",
       );
     } finally {
       for (const file of [temporary, ...slices]) NodeFS.rmSync(file, { force: true });

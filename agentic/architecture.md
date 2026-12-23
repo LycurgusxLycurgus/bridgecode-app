@@ -79,7 +79,7 @@ TOKENS_USED: ~4972
 - Development builders run through `codex exec` as this repository's harness; this is development tooling only and never a product path (spec Constraints).
 - Hooks: `.claude/settings.json` runs `engine.mjs turn` on every prompt; the method is placed by hand, so `CLAUDE.md` is re-read in full after every compaction.
 - `vp` lives at `%LOCALAPPDATA%\vite-plus\bin\vp.exe` and is added to PATH per shell; the engine runs from the repository root, so package-scoped runs use `bash -c "cd <pkg> && …"`.
-- Upstream references: remote `upstream` (T3), branch `bridgecode/base` at the pin, `t3-main` at the upstream tip; the shipped Bridgecode 4.6.7 package tree is `apps/desktop/resources/bridgecode` (v4.6.7 ceac68d, app.12 with legacy snapshots). Windows shell access can bypass file-tool confinement. UX2 remains deferred. The SHA-256 of its sorted file hash list is `b4557f228c7efbb8e7e0e3c908af5c0de125b9e570bcf4bb52e8fd6e729c94bd` (excluding `.git` and `node_modules`).
+- Upstream references: remote `upstream` (T3), branch `bridgecode/base` at the pin, `t3-main` at the upstream tip; the shipped Bridgecode 4.6.7 package tree is `apps/desktop/resources/bridgecode` (v4.6.7 ceac68d, app.12 with legacy snapshots). Windows shell access can bypass file-tool confinement. UX2 remains deferred. The SHA-256 of its sorted file hash list for the 164 files at Git revision 978a721b is `b4abe080b8b219f301185e3016f3e21a37f7e984ed5c702724c0e7f8423f30b6` (excluding `.git` and `node_modules`).
 - Read the installer build log with node, not msys `grep`: grep crashes on it and writes `grep.exe.stackdump` into the working directory, which changes the product tree under the engine's goal runs.
 
 ## Unverified rules
