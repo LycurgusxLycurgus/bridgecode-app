@@ -1,12 +1,20 @@
 # Build Bridgecode 0.1.13 for macOS and Linux
 
-Start with unsigned local builds from the v0.1.13 source. **UNVERIFIED** — neither native build, installation, signing nor upload was run during this Windows documentation pass. Replace the old icons before publishing.
+## Install on a Mac
+
+Use the arm64 image for Apple silicon and x64 for Intel. Open the DMG, drag **Bridgecode** into **Applications**, eject the image and open the copy in Applications. These local builds have an ad hoc signature and no notarization or update feed. The app declares macOS 13 or later. The validation host ran macOS 26.5.1 on Apple silicon, with Rosetta for the Intel build.
+
+Install Git and sign in to Claude Code, Codex or both. Finder launches discover tools from the login shell first. A packaged Mac build also looks for Codex in the Codex and ChatGPT applications. Bridgecode supplies a fallback Node launcher for engine commands in agent shells. The standalone development commands below still require Node.
+
+Choose **Add project → Local folder**. The five-second timer installs Bridgecode into that project and creates a local Git repository if needed. Cancel during the countdown to prevent writes. **Finish later** keeps the initial installation and lets you reach Settings when no provider is ready. Use **Settings → Providers** to connect an agent, then **Settings → Engine** to check the installation or change editions.
+
+The app keeps its state under `~/.bridgecode-app` and its desktop profile under `~/Library/Application Support/bridgecode`. Its terminal command is `bcode`. The app can link this into a writable user bin directory. Changes to the shell profile are optional.
 
 ## Prepare the host
 
 Root `package.json` pins Node 26.13.1 and pnpm 12.14.0. No Bun version is specified. Install Git, [Vite+](https://viteplus.dev/guide/), Rust and Cargo. From the repository root run `vp i`. See `docs/operations/00_development.md` and the prerequisite probes in `scripts/build-desktop-artifact.ts`.
 
-**macOS** — Install Xcode and its command line tools. Check `xcrun --find iconutil`, `sips`, `clang`, `make` and `lipo`. Install the Rust targets you plan to ship.
+**macOS** — Install Xcode Command Line Tools with macOS SDK 14 or later. The Swift helper uses SpeechTranscriber with SDK 26 and on-device SFSpeechRecognizer with earlier SDKs. The app offers Apple Speech on macOS 26 when local speech assets are available. Check `xcrun --find iconutil`, `sips`, `clang`, `make` and `lipo`. Install the Rust targets you plan to ship.
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -20,12 +28,9 @@ sudo apt-get install -y build-essential pkg-config libsecret-1-dev imagemagick p
 rustup target add x86_64-unknown-linux-gnu
 ```
 
-## Replace the production icons
+## Icons
 
-Both production inputs mapped in `scripts/lib/brand-assets.ts` still show the previous mark. Update the artwork in `assets/prod/app-icon.icon` first. Follow `assets/README.md`.
-
-- **macOS** — Open the project in Icon Composer 2 or later. Manually export **macOS pre-Tahoe**, **Default**, **1024pt**, **1×** to `assets/prod/black-macos-1024.png`. Check for an 824×824 body inset 100 pixels on each side. The automated export skips this PNG. Packaging uses `sips` and `iconutil` to make the ICNS.
-- **Linux** — Regenerate `assets/prod/black-universal-1024.png` on macOS with `vp run icons:export`. Run `vp run icons:check` and inspect all changes. The exporter also writes other platforms and variants. Pass the regenerated asset to the Linux builder.
+`node scripts/generate-bridgecode-icons.mjs` draws the Bridgecode mark from `apps/web/src/bridgecodeMark.ts` on an inset macOS plate. The builder uses `sips` and `iconutil` for the ICNS. The installer artwork lives in `apps/desktop/resources/dmg/`. Linux still uses the inherited universal PNG and needs its own artwork before publishing.
 
 ## Package
 
@@ -38,16 +43,32 @@ Both production inputs mapped in `scripts/lib/brand-assets.ts` still show the pr
 | Linux x64 AppImage and DEB | `vp run dist:desktop:linux --build-version 0.1.13`     |
 | Windows x64 NSIS reference | `vp run dist:desktop:win:x64 --build-version 0.1.13`   |
 
-Look in `release/` for `Bridgecode-0.1.13-<arch>.<ext>`. **UNVERIFIED** — Intel cross-build on Apple silicon. Test each DMG on its intended architecture.
+Look in `release/` for `Bridgecode-0.1.13-<arch>.<ext>`. A local ad hoc DMG with no update feed omits the updater ZIP. Signed builds and builds configured for publishing also produce the ZIP. Test Intel builds on Intel hardware before public release.
 
 Leave signing variables unset and omit `--signed`. Signing discovery defaults off. macOS retains an ad hoc signature. For Developer ID signing and notarization, adapt the macOS steps in `.github/workflows/release-desktop.yml` and `scripts/sign-macos.ts`. Supply the certificate and password, Apple API key, key ID and issuer, team ID, provisioning profile and passkey domain configuration before enabling `--signed`. Keep credentials in secrets. Linux needs no Apple credentials.
 
-## Smoke-test the installed artifact
+## Test a copied Mac app
 
-1. Mount the DMG, copy Bridgecode to Applications and launch it. On Linux run `chmod +x` on the AppImage the build actually generated in `release/` (publishing configuration can change its filename) and launch it; also install the DEB. Check the app name and icon.
-2. Inspect the installed app’s `Contents/Resources/bridgecode/` or the AppImage’s `resources/bridgecode/` (use `--appimage-extract` to inspect). The builder copies `apps/desktop/resources/bridgecode/` through staged `prod-resources` into shared `extraResources`. Ship the entire directory, including editions, hooks, roles, cards, specialists and manifest. Check at least `package.json`, `engine/engine.mjs` and `src/manifest.mjs`, the three files the Windows check requires.
-3. With a local agent signed in, open a disposable Git repository outside the source checkout. Check **Settings → Engine** and confirm setup created `.bridgecode/engine/engine.mjs`. Run `node .bridgecode/engine/engine.mjs status` there. Reopen the project and ask for a read-only assessment. Confirm the agent routes it to ASSESS.
-4. Check the bundled package version against 4.6.4-exp. Its README and changelog still describe 4.6.1. Record the OS, architecture, artifact name and test result before uploading.
+Run the following from the source root, with the installed copy closed.
+
+```sh
+APP=/Applications/Bridgecode.app
+node apps/desktop/scripts/verify-macos.mjs "$APP"
+node apps/server/scripts/verify-bridgecode-live.ts --app "$APP" --install-only --no-git --timeout 180
+```
+
+The first command launches the GUI with a temporary home and a system-only PATH. It adds a Git project, finishes setup without sign-in, checks both versions in Settings, and exercises the bundled Node launcher, doctor, bcode and a real terminal. The second runs the packaged server over its desktop protocol, checks the installed engine against the shipped files, and verifies repository creation and task initialization. It probes configured provider status and writes its evidence to a temporary directory. Keep that evidence private. With `--install-only` it sends no model prompt.
+
+The Mac server runs from `Contents/Resources/app.asar`. Its method lives in `Contents/Resources/bridgecode`, alongside the Swift speech helper and Rust resource monitor in their own directories. The current CLI package is 4.6.7 and the app overlay is 4.6.7-app.12.
+
+For the desktop and packaging suites use `(cd apps/desktop && vp test run)` and `(cd scripts && vp test run build-desktop-artifact.test.ts)`. The bundled CLI uses its own Node test runner. For server integration tests use a Git checkout. Fresh clones need the old build snapshots for migration tests. Fetch them without moving the current branch.
+
+```sh
+sh scripts/fetch-bridgecode-test-history.sh
+(cd apps/server && BRIDGECODE_PACKAGE_ROOT="$PWD/../desktop/resources/bridgecode" vp test run src/bridgecode --maxWorkers=3 --testTimeout=360000)
+```
+
+For Linux, make the AppImage executable, launch it and test the DEB separately. Verify project setup and the contents of the bundled method before release.
 
 ## Publish tested files
 

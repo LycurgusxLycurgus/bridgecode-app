@@ -8,7 +8,9 @@ Bridgecode is a harness customization for engineering tasks. It installs an opin
 
 The installer is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
 
-macOS and Linux are coming soon. Contributions are welcome. See the [build handoff](docs/release/MAC-LINUX-BUILD.md) and [contributing guide](CONTRIBUTING.md).
+**macOS** — Build a disk image for Apple silicon or Intel using the [Mac build and test guide](docs/release/MAC-LINUX-BUILD.md). Open the matching DMG, drag Bridgecode into Applications, then launch it from there. Local builds are ad hoc signed. This checkout includes the 4.6.7-app.12 engine.
+
+Linux builds remain unverified. Contributions are welcome. See the [contributing guide](CONTRIBUTING.md).
 
 ## The harness customization
 

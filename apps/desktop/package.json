@@ -9,6 +9,7 @@
     "start": "node scripts/start-electron.mjs",
     "test": "vp test run --passWithNoTests",
     "i18n:generate": "node scripts/i18n-generate.mjs",
+    "verify:macos": "node scripts/verify-macos.mjs",
     "verify:bridgecode-ui": "node scripts/verify-bridgecode-ui.mjs"
   },
   "dependencies": {
