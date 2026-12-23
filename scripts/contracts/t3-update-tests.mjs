@@ -1,6 +1,6 @@
 // G26.C5: which T3 tests fail only in the app; a stopped run continues when repeated.
 //   node scripts/contracts/t3-update-tests.mjs <unmodified T3 checkout, installed> <results folder>
-// What fails beside other runs (TEST_LANES at a time) runs alone, on T3 first and here if T3 passes it.
+// What fails here runs on T3 beside other runs too (TEST_LANES at a time); what T3 passes runs alone on both.
 // Six rounds before blaming the app: a test that fails half the time once failed three rounds only here.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -16,7 +16,7 @@ NodeFS.mkdirSync(out, { recursive: true });
 const read = (file) => JSON.parse(NodeFS.readFileSync(file, "utf8"));
 const saved = (name) => NodePath.join(out, `${name.replaceAll(/[^\w.-]+/gu, "-")}.json`);
 
-/** Runs one folder's tests; resolves to the failing test names of each file, and how many passed. */
+/** Runs one folder's tests; resolves to each file's failing and passing test names, and how many passed. */
 function vitest(root, folder, args) {
   const scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-tests-"));
   const report = NodePath.join(scratch, "report.json");
@@ -33,14 +33,18 @@ function vitest(root, folder, args) {
     // Without a shell, because Windows limits its command lines to 8,191 characters.
     const child = NodeChildProcess.spawn(process.execPath, all, { cwd, env, stdio: "ignore" });
     child.on("close", () => {
-      const result = { passed: 0, failing: {} };
+      const result = { passed: 0, failing: {}, passing: {} };
       if (!NodeFS.existsSync(report)) result.failing[folder] = ["no report"];
       else
         for (const file of read(report).testResults) {
           const path = NodePath.relative(root, file.name).replaceAll("\\", "/");
-          const named = (status) => file.assertionResults.filter((test) => test.status === status);
-          const bad = named("failed").map((test) => test.fullName);
-          result.passed += named("passed").length;
+          const named = (status) =>
+            file.assertionResults
+              .filter((test) => test.status === status)
+              .map((test) => test.fullName);
+          const bad = named("failed");
+          result.passing[path] = named("passed");
+          result.passed += result.passing[path].length;
           if (bad.length) result.failing[path] = bad;
           else if (file.status === "failed") result.failing[path] = ["the file did not load"];
         }
@@ -113,43 +117,63 @@ const first = await pool(
   LANES,
 );
 
-const literal = (text) => text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
+// The report joins a test's groups and title with a space; the search joins them with " > ".
+const literal = (text) =>
+  text.replaceAll(/[\\^$.*+?()[\]{}|]/gu, "\\$&").replaceAll(" ", "(?: > | )");
+const wholeFile = (test) => /^(?:the file did not load|no report)$/u.test(test);
 const again = (root, path, tests) => {
   const folder = path.split("/").slice(0, 2).join("/");
-  const names = tests.some((test) => /^(?:the file did not load|no report)$/u.test(test))
-    ? []
-    : ["-t", `^(?:${tests.map(literal).join("|")})$`];
+  const names = tests.some(wholeFile) ? [] : ["-t", `^(?:${tests.map(literal).join("|")})$`];
   return vitest(root, folder, [path.slice(folder.length + 1) || "src", ...names]);
 };
 // A run without a report names the folder instead of a file.
 const noFile = (path) => !/\.\w+$/u.test(path);
 const rows = [];
-// Alone, so nothing here fails because of another run.
-for (const [path, tests] of [...first.values()].flatMap((r) => Object.entries(r.failing))) {
-  const count = Object.fromEntries(tests.map((test) => [test, { ours: 0, theirs: 0, rounds: 0 }]));
-  const stillFailing = async (side, root, round, open) => {
+const failing = [...first.values()].flatMap((result) => Object.entries(result.failing));
+const rerun = (side, round, path, tests) => ({
+  name: `${side} ${round} ${path}`,
+  run: () => again(side === "ours" ? ours : plain, path, tests),
+});
+// Most of these fail on T3 too, and some only after minutes of waiting, so T3's first round shares the lanes.
+await pool(
+  failing.map(([path, tests]) => rerun("theirs", 1, path, tests)),
+  LANES,
+);
+// Alone from here, so nothing fails because of another run.
+for (const [path, tests] of failing) {
+  const count = Object.fromEntries(
+    tests.map((test) => [test, { ours: 0, theirs: 0, rounds: 0, ran: 0 }]),
+  );
+  const stillFailing = async (side, round, open) => {
     if (!open.length) return [];
-    const job = { name: `${side} ${round} ${path}`, run: () => again(root, path, open) };
-    const bad = (await pool([job], 1)).get(job).failing;
-    const failed = open.filter(
-      (test) => bad[path]?.includes(test) || Object.keys(bad).some(noFile),
-    );
+    const job = rerun(side, round, path, open);
+    const { failing: bad, passing } = (await pool([job], 1)).get(job);
+    // A file that did not load is settled by any of its tests.
+    const among = (found, test) =>
+      wholeFile(test)
+        ? Object.entries(found).some(([file, names]) => file.startsWith(path) && names.length)
+        : found[path]?.includes(test);
+    const failed = open.filter((test) => among(bad, test) || Object.keys(bad).some(noFile));
     for (const test of failed) count[test][side]++;
+    if (side === "ours")
+      for (const test of open) if (failed.includes(test) || among(passing, test)) count[test].ran++;
     return failed;
   };
   let open = tests;
   for (let round = 1; round <= ROUNDS && open.length; round++) {
     for (const test of open) count[test].rounds = round;
-    const theirs = await stillFailing("theirs", plain, round, open);
+    const theirs = await stillFailing("theirs", round, open);
     // What T3 fails too, or what passes alone, is settled; only a difference needs more runs.
     const rest = open.filter((test) => !theirs.includes(test));
-    open = await stillFailing("ours", ours, round, rest);
+    open = await stillFailing("ours", round, rest);
   }
   for (const test of tests) rows.push({ path, test, ...count[test] });
 }
 
-const verdict = ({ ours: mine, theirs, rounds }) => {
+const verdict = ({ ours: mine, theirs, rounds, ran }) => {
   if (theirs > 0) return "fails on unmodified T3 too";
+  // Nothing failed because nothing ran, so this says nothing about the test.
+  if (ran < rounds) return "DID NOT RUN ALONE";
   if (mine === 0) return "passes alone";
   return mine === rounds ? "ONLY OURS FAILS" : "UNRELIABLE HERE";
 };
@@ -162,10 +186,11 @@ const lines = rows.map((row) => `${verdict(row)}: ${row.path} :: ${row.test}${co
 const passed = [...first.values()].reduce((sum, result) => sum + result.passed, 0);
 const only = lines.filter((line) => line.startsWith("ONLY"));
 const unreliable = lines.filter((line) => line.startsWith("UNRELIABLE"));
-const summary = `${passed} tests passed; ${rows.length} failed beside other runs; ${only.length} fail only in the app`;
+const unrun = lines.filter((line) => line.startsWith("DID NOT RUN"));
+const summary = `${passed} tests passed; ${rows.length} failed beside other runs; ${only.length} fail only in the app; ${unrun.length} did not run alone`;
 NodeFS.writeFileSync(
   NodePath.join(out, "tests.txt"),
   `${[summary, ...lines.toSorted()].join("\n")}\n`,
 );
-console.log([summary, ...only, ...unreliable].join("\n"));
-process.exit(only.length ? 1 : 0);
+console.log([summary, ...only, ...unrun, ...unreliable].join("\n"));
+process.exit(only.length + unrun.length ? 1 : 0);

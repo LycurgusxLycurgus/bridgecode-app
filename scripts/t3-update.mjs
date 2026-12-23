@@ -48,8 +48,19 @@ export const nameless = (text) =>
     .replace(/,(?=[)\]}])/gu, "");
 // Our formatter lays these out. In any other file, such as YAML or Python, white space can be content.
 const FORMATTED = /\.(?:[cm]?[jt]sx?|json|css)$/u;
+// A longer name makes the formatter widen a Markdown table's columns; elsewhere there, white space is content.
+const TABLE_ROW = /(^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\2|$(?![\s\S])))|^\|.*/gmu;
+const HTML_SPACE =
+  /(<(pre|textarea|script|style)\b[\s\S]*?(?:<\/\2>|$(?![\s\S]))|"[^"\n]*"|'[^'\n]*')|\s+/gu;
 /** The text without its layout. White space in quotes, or that parts two words, is content. */
 const flat = (path, text) => {
+  if (path.endsWith(".md"))
+    return text.replace(TABLE_ROW, (row, code) => {
+      if (code) return code;
+      const line = /^[|:\s-]+$/u.test(row) ? row.replace(/-+/gu, "-") : row;
+      return line.trimEnd().replace(/(`[^`]*`)|[ \t]+/gu, (_, span) => span ?? " ");
+    });
+  if (path.endsWith(".html")) return text.replace(HTML_SPACE, (_, kept) => kept ?? " ");
   if (!FORMATTED.test(path)) return text;
   return text
     .replace(
@@ -71,8 +82,10 @@ export function settle(path, text) {
   let left = 0;
   const settled = text.replace(
     /^<{7} [^\n]*\n([\s\S]*?)^\|{7}[^\n]*\n([\s\S]*?)^={7}\r?\n([\s\S]*?)^>{7} [^\n]*\n?/gmu,
-    (whole, ours, base, theirs) => {
-      const [mine, old, its] = [ours, base, theirs].map((side) => flat(path, side));
+    (whole, ours, base, theirs, at) => {
+      // What comes before says whether these lines are inside a code block or a <pre>.
+      const before = /\.(?:md|html)$/u.test(path) ? text.slice(0, at) : "";
+      const [mine, old, its] = [ours, base, theirs].map((side) => flat(path, before + side));
       if (mine === old) return theirs;
       if (spoken(its) === spoken(old) || spoken(mine) === spoken(its)) return ours;
       left++;

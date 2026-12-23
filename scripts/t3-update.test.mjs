@@ -51,6 +51,7 @@ const help = 'help("Run T3 Code in this terminal");';
 // One sentence as the catalogs hold it; a release may split its spaces and name its parts otherwise.
 const use = (command, ...words) => [...words, { t: "code", i: 1, c: command }, "."];
 const context = ["a", "b", "c", "d", "e"];
+const code = ["```sh", "run", "```", ""];
 
 before(() => {
   repo = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-update-test-"));
@@ -70,6 +71,14 @@ before(() => {
       [web("space.ts")]: lines('join("");'),
       [web("scheme.ts")]: lines('open("t3code://app");'),
       [web("command.ts")]: lines('run("t3code");'),
+      "docs/apps.md": lines(...code, "| App     |", "| ------- |", "| hello   |", "| T3 Code |"),
+      "docs/fence.md": lines("```", "| hello  |", "```"),
+      "docs/page.html": lines("  <p>hello</p>"),
+      "docs/list.md": lines("- parent", "  - hello"),
+      "docs/code.md": lines("      hello"),
+      "docs/span.md": lines("| App |", "| --- |", "| `a hello` |"),
+      "docs/pre.html": lines("<pre>", "  <p>hello</p>", "</pre>"),
+      "build.py": lines("if ready:", "    start()", "    hello()"),
       "build.yaml": lines("job:", "  steps: build", "  secrets: none"),
       [web("hook.ts")]: lines(...context, ...context),
       [web("deleted.ts")]: lines("theirs", '"https://old.example.com"', ...context),
@@ -97,6 +106,14 @@ before(() => {
       [web("space.ts")]: lines('join(";");'),
       [web("scheme.ts")]: lines('open("t3code://app/home");'),
       [web("command.ts")]: lines('run("t3");'),
+      "docs/apps.md": lines(...code, "| App     |", "| ------- |", "| updated |", "| T3 Code |"),
+      "docs/fence.md": lines("```", "| updated |", "```"),
+      "docs/page.html": lines("  <p>updated</p>"),
+      "docs/list.md": lines("- parent", "  - updated"),
+      "docs/code.md": lines("      updated"),
+      "docs/span.md": lines("| App |", "| --- |", "| `a updated` |"),
+      "docs/pre.html": lines("<pre>", "  <p>updated</p>", "</pre>"),
+      "build.py": lines("if ready:", "    start()", "    updated()"),
       "build.yaml": lines("job:", "  steps: test", "  secrets: none"),
       [web("hook.ts")]: lines("theirs", ...context, ...context),
       [web("deleted.ts")]: lines("theirs changed", '"https://old.example.com"', ...context),
@@ -123,6 +140,20 @@ before(() => {
       [web("space.ts")]: lines('join(" ");'),
       [web("scheme.ts")]: lines('open("bridgecode://app");'),
       [web("command.ts")]: lines('run("bridgecode");'),
+      "docs/apps.md": lines(
+        ...code,
+        "| App        |",
+        "| ---------- |",
+        "| hello      |",
+        "| Bridgecode |",
+      ),
+      "docs/fence.md": lines("```", "| hello      |", "```"),
+      "docs/page.html": lines("    <p>hello</p>"),
+      "docs/list.md": lines("- parent", "    - hello"),
+      "docs/code.md": lines("        hello"),
+      "docs/span.md": lines("| App |", "| --- |", "| `a  hello` |"),
+      "docs/pre.html": lines("<pre>", "    <p>hello</p>", "</pre>"),
+      "build.py": lines("if ready:", "    start()", "hello()"),
       "build.yaml": lines("job:", "  steps: build", "secrets: none"),
       [web("hook.ts")]: lines(
         ...context,
@@ -146,7 +177,7 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.match(out, /Database version 1 to 2/u);
     NodeAssert.match(out, /^New web address: new\.example\.com in apps\/web\/src\/added\.ts$/mu);
     NodeAssert.doesNotMatch(out, /old\.example\.com/u);
-    NodeAssert.match(out, /left to judgment 5\n/u);
+    NodeAssert.match(out, /left to judgment 11\n/u);
     for (const name of ["both", "space", "scheme", "command"])
       NodeAssert.match(out, new RegExp(`^ {2}apps/web/src/${name}\\.ts: 1 conflicting`, "mu"));
     NodeAssert.match(out, /^ {2}build\.yaml: 1 conflicting/mu);
@@ -189,8 +220,23 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.equal(read(cli("moved.ts")), lines(`  ${help}`, 'help("Stop Bridgecode");'));
     NodeAssert.equal(NodeFS.existsSync(NodePath.join(repo, web("deleted.ts"))), false);
     NodeAssert.match(read(web("both.ts")), /^<{7} [\s\S]*limit = 9[\s\S]*limit = 2[\s\S]*^>{7} /mu);
+    NodeAssert.equal(
+      read("docs/apps.md"),
+      lines(...code, "| App     |", "| ------- |", "| updated |", "| Bridgecode |"),
+    );
+    NodeAssert.equal(read("docs/page.html"), lines("  <p>updated</p>"));
     const marked = git("grep", "-l", "^<<<<<<< ");
-    const judged = ["command.ts", "scheme.ts", "space.ts"].map(web).concat("build.yaml");
+    const judged = ["command.ts", "scheme.ts", "space.ts"]
+      .map(web)
+      .concat(
+        "build.yaml",
+        "build.py",
+        "docs/list.md",
+        "docs/code.md",
+        "docs/span.md",
+        "docs/fence.md",
+        "docs/pre.html",
+      );
     NodeAssert.deepEqual(marked.split("\n").toSorted(), [web("both.ts"), ...judged].toSorted());
     write(Object.fromEntries(judged.map((path) => [path, "settled\n"])));
     NodeAssert.equal(JSON.parse(read("scripts/t3-base.json")).version, "0.1.2");
