@@ -23,7 +23,8 @@ function vitest(root, folder, args) {
   const cwd = NodePath.join(root, folder);
   const vp = NodePath.join(cwd, "node_modules/vite-plus/bin/vp");
   const all = [vp, "test", "run", "--reporter=json", `--outputFile=${report}`, ...args];
-  if (folder === "apps/web") all.push("--project", "unit");
+  if (folder === "apps/web")
+    all.push("--project", args.some((arg) => arg.includes(".browser.")) ? "browser" : "unit");
   const env = {
     ...process.env,
     BRIDGECODE_PACKAGE_ROOT: NodePath.join(root, "apps/desktop/resources/bridgecode"),
@@ -85,6 +86,10 @@ const first = await pool(
       name: `all ${folder}`,
       run: () => vitest(ours, folder, ["src", "--maxWorkers=2"]),
     })),
+    {
+      name: "all apps/web in a browser",
+      run: () => vitest(ours, "apps/web", [".browser.test.", "--maxWorkers=2"]),
+    },
   ],
   LANES,
 );

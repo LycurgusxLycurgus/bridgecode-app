@@ -39,25 +39,36 @@ const nul = (text) => text.split("\0").filter(Boolean);
 export const rename = (text) => text.replace(NAME, "Bridgecode");
 const short = (text) => rename(text).replace(SHORT, "Bridgecode");
 const speaks = (path) => INTERFACE.test(path) && !TEST.test(path) && !CATALOG.test(path);
-/** The text without either product's name or its layout, to see whether a change is only a name. */
+const anyName = (text) => text.replace(/bridgecode|t3[ -]?code|\bt3\b/giu, "@");
+/** The text without either product's name or any white space, to find a line again after a move. */
 export const nameless = (text) =>
-  text
-    .replace(/bridgecode|t3[ -]?code|\bt3\b/giu, "@")
+  anyName(text)
     .replace(/\s+/gu, "")
     // The formatter ends a split list with a comma.
     .replace(/,(?=[)\]}])/gu, "");
+/** The text without its layout. White space in quotes, or that parts two words, is content. */
+const flat = (text) =>
+  text
+    .replace(
+      /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\s+/gu,
+      (space, quoted, at, all) =>
+        quoted ?? (/\w/u.test(all[at - 1]) && /\w/u.test(all[at + space.length]) ? " " : ""),
+    )
+    .replace(/,(?=[)\]}])/gu, "");
 
 /**
- * Settles each diff3 conflict that is ours or theirs in name only: the other side's text wins.
- * What stays has a real change on both sides.
+ * Settles each diff3 conflict in which one side changed only layout or the name in text: the other
+ * side wins. T3's text already carries our name here, so a name of ours that T3's side lacks is an
+ * identifier, such as a link scheme, and stays for a person.
  */
 export function settle(text) {
   let left = 0;
   const settled = text.replace(
     /^<{7} [^\n]*\n([\s\S]*?)^\|{7}[^\n]*\n([\s\S]*?)^={7}\r?\n([\s\S]*?)^>{7} [^\n]*\n?/gmu,
     (whole, ours, base, theirs) => {
-      if (nameless(ours) === nameless(base)) return theirs;
-      if (nameless(theirs) === nameless(base) || nameless(ours) === nameless(theirs)) return ours;
+      const [mine, old, its] = [ours, base, theirs].map(flat);
+      if (mine === old) return theirs;
+      if (anyName(its) === anyName(old) || anyName(mine) === anyName(its)) return ours;
       left++;
       return whole;
     },
@@ -85,17 +96,22 @@ const named = (ref) =>
     ).map((line) => line.slice(ref.length + 1)),
   );
 
-/** The lines outside the interface where the app at `ref` keeps the name; T3 may move them to a new file. */
+/**
+ * The lines where the app at `ref` keeps T3's name, by file, and under "" those outside the
+ * interface, because T3 may move them to a new file.
+ */
 function keptLines(ref, encoding) {
   const { stdout } = NodeChildProcess.spawnSync(
     "git",
-    ["grep", "-IzE", "T3 ?Code\\b", ref, "--", "apps", "packages"],
+    ["grep", "-IzE", "T3 ?[A-Za-z]", ref, "--", "apps", "packages"],
     { encoding, maxBuffer: 2 ** 30 },
   );
-  const found = new Set();
+  const found = new Map([["", new Set()]]);
   for (const row of stdout.split("\n")) {
     const [path, line] = row.slice(ref.length + 1).split("\0");
-    if (line && SHIPPED.test(path) && !TEST.test(path) && !speaks(path)) found.add(line.trim());
+    if (!line || !SHIPPED.test(path) || TEST.test(path)) continue;
+    found.set(path, (found.get(path) ?? new Set()).add(line.trim()));
+    if (!speaks(path)) found.get("").add(line.trim());
   }
   return found;
 }
@@ -154,7 +170,7 @@ export function renamedTree(ref, ours, oursNamed, oursKept) {
   const texts = readBlobs(paths.map((path) => all.get(path).id));
   const changes = new Map();
   paths.forEach((path, i) => {
-    const keep = (line) => !ours.has(path) && !speaks(path) && oursKept.has(line.trim());
+    const keep = (line) => !ours.has(path) && !speaks(path) && oursKept.get("").has(line.trim());
     const lines = () => texts[i].split("\n").map((line) => (keep(line) ? line : rename(line)));
     let text = ourName(path) ? lines().join("\n") : texts[i];
     if (speaks(path)) text = text.replace(SHORT, "Bridgecode");
@@ -333,9 +349,10 @@ function hosts(ref) {
 /** Everything a person must look at before the update is done. */
 export function problems(ref) {
   const found = [];
-  // Where the app itself keeps the name, such as a comment about T3, it is no leak.
-  const kept = named(ref);
-  const moved = keptLines(ref, "utf8");
+  // A line the app already kept is no leak, nor one a person decided to keep in the update's record.
+  const kept = keptLines(ref, "utf8");
+  const record = `docs/internals/t3-updates/${pin().version}.md`;
+  const decided = NodeFS.existsSync(record) ? NodeFS.readFileSync(record, "utf8") : "";
   const base = JSON.parse(git(["show", `${ref}:${PIN}`])).commit;
   const texts = "\\.(?:[cm]?[jt]sx?|json|md|ya?ml|nsh|html|css|sh)$";
   for (const path of matching("^<{7} "))
@@ -343,10 +360,13 @@ export function problems(ref) {
       found.push(`conflict markers: ${path}`);
   for (const path of matching("T3")) {
     if (!SHIPPED.test(path) || TEST.test(path) || CATALOG.test(path)) continue;
-    const text = NodeFS.readFileSync(path, "utf8");
-    const leaks = (line) => line.match(NAME) && (speaks(path) || !moved.has(line.trim()));
-    if ((!kept.has(path) && text.split("\n").some(leaks)) || (speaks(path) && text.match(SHORT)))
-      found.push(`T3's name: ${path}`);
+    const comment = (line) => !speaks(path) && /^(?:\/[/*]|\*)/u.test(line);
+    for (const line of NodeFS.readFileSync(path, "utf8")
+      .split("\n")
+      .map((row) => row.trim()))
+      if (short(line) !== line && !comment(line) && !decided.includes(line))
+        if (!kept.get(path)?.has(line) && (speaks(path) || !kept.get("").has(line)))
+          found.push(`T3's name: ${path}: ${line}`);
   }
   const tests = matching("\\b(?:it|test)\\b", ":(glob)**/*.test.*").map((path) =>
     NodeFS.readFileSync(path, "utf8"),

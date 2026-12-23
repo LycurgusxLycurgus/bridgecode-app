@@ -64,10 +64,14 @@ before(() => {
       [web("name.ts")]: lines('hello("T3 Code");'),
       [web("layout.ts")]: lines('hello("T3 Code", { one: 1 });'),
       [web("both.ts")]: lines(...context, "limit = 1", ...context),
+      // Both sides change these too, though ours looks like only layout or only a name.
+      [web("space.ts")]: lines('join("");'),
+      [web("scheme.ts")]: lines('open("t3code://app");'),
       [web("hook.ts")]: lines(...context, ...context),
       [web("deleted.ts")]: lines("theirs", '"https://old.example.com"', ...context),
       "apps/mobile/src/kept.ts": lines("T3 Code"),
       [cli("help.ts")]: lines(help),
+      [cli("kept.ts")]: lines('help("Update T3 Code");'),
       [catalog("en")]: JSON.stringify({ k1: "Open T3 Code", k2: "Close" }),
       [catalog("es")]: JSON.stringify({ k1: "Abrir T3 Code", k2: "Cerrar" }),
     },
@@ -82,6 +86,8 @@ before(() => {
       [web("name.ts")]: lines('hello("T3 Code", now, "a T3 thread, by T3 Connect");'),
       [web("layout.ts")]: lines("hello(`T3 Code ${{ one: 1 }}`);"),
       [web("both.ts")]: lines(...context, "limit = 2", ...context),
+      [web("space.ts")]: lines('join(";");'),
+      [web("scheme.ts")]: lines('open("t3code://app/home");'),
       [web("hook.ts")]: lines("theirs", ...context, ...context),
       [web("deleted.ts")]: lines("theirs changed", '"https://old.example.com"', ...context),
       [web("added.ts")]: lines(
@@ -104,6 +110,8 @@ before(() => {
       [web("name.ts")]: lines('hello("Bridgecode");'),
       [web("layout.ts")]: lines("hello(", '  "Bridgecode",', "  { one: 1 },", ");"),
       [web("both.ts")]: lines(...context, "limit = 9", ...context),
+      [web("space.ts")]: lines('join(" ");'),
+      [web("scheme.ts")]: lines('open("bridgecode://app");'),
       [web("hook.ts")]: lines(
         ...context,
         ...context,
@@ -126,7 +134,9 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.match(out, /Database version 1 to 2/u);
     NodeAssert.match(out, /^New web address: new\.example\.com in apps\/web\/src\/added\.ts$/mu);
     NodeAssert.doesNotMatch(out, /old\.example\.com/u);
-    NodeAssert.match(out, /left to judgment 1\n {2}apps\/web\/src\/both\.ts/u);
+    NodeAssert.match(out, /left to judgment 3\n/u);
+    for (const name of ["both", "space", "scheme"])
+      NodeAssert.match(out, new RegExp(`^ {2}apps/web/src/${name}\\.ts: 1 conflicting`, "mu"));
     NodeAssert.equal(git("status", "--porcelain"), "");
   });
 
@@ -167,7 +177,8 @@ test("an update, from the merge to a clean check", async (t) => {
     NodeAssert.equal(NodeFS.existsSync(NodePath.join(repo, web("deleted.ts"))), false);
     NodeAssert.match(read(web("both.ts")), /^<{7} [\s\S]*limit = 9[\s\S]*limit = 2[\s\S]*^>{7} /mu);
     const marked = git("grep", "-l", "^<<<<<<< ");
-    NodeAssert.equal(marked, web("both.ts"));
+    NodeAssert.deepEqual(marked.split("\n"), ["both.ts", "scheme.ts", "space.ts"].map(web));
+    write({ [web("space.ts")]: "settled\n", [web("scheme.ts")]: "settled\n" });
     NodeAssert.equal(JSON.parse(read("scripts/t3-base.json")).version, "0.1.2");
     for (const path of VERSIONED) NodeAssert.equal(JSON.parse(read(path)).version, "0.1.2");
   });
@@ -207,7 +218,16 @@ test("an update, from the merge to a clean check", async (t) => {
       only(/^T3's name: apps\/web\/src\/added\.ts/u);
       write({ [web("added.ts")]: lines('hello("a T3 thread");') });
       only(/^T3's name: apps\/web\/src\/added\.ts/u);
-      write({ [web("added.ts")]: lines('hello("Bridgecode");'), [web("ours.ts")]: null });
+      write({ [web("added.ts")]: lines('hello("Bridgecode");') });
+      // A file where the app keeps the name can still gain a line that must not say it.
+      const kept = read(cli("kept.ts"));
+      write({ [cli("kept.ts")]: `${kept}help("Quit T3 Code");\n` });
+      only(/^T3's name: apps\/server\/src\/cli\/kept\.ts: help\("Quit T3 Code"\);/u);
+      // The update's record is where a person decides that such a line stays.
+      const record = "docs/internals/t3-updates/0.1.2.md";
+      write({ [record]: '- `help("Quit T3 Code");`\n' });
+      NodeAssert.equal(run("check", "app-before").status, 0);
+      write({ [record]: null, [cli("kept.ts")]: kept, [web("ours.ts")]: null });
       only(/^lost from app-before: apps\/web\/src\/ours\.ts/u);
       write({ [web("ours.ts")]: lines("ours"), [web("hook.ts")]: lines("theirs") });
       only(/^engine connection lost: BridgecodeSpine\.start \(1 before, 0 now\)/u);
