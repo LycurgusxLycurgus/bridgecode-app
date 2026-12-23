@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The fixtures are real installations on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixtures are real installations on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

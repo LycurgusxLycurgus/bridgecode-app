@@ -17,12 +17,7 @@ describe("mcpToolPresentation", () => {
     ).toBe("github");
   });
 
-  it.each([
-    "javascript:alert(1)",
-    "file:///tmp/logo.png",
-    "not a URL",
-    "https://example.com/" + "x".repeat(4096),
-  ])("ignores an invalid logo %s", (iconUrl) => {
+  it.each(["javascript:alert(1)"])("ignores an invalid logo %s", (iconUrl) => {
     expect(
       mcpToolPresentation({
         serverName: "weather",

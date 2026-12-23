@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalFetch:off globalConsole:off globalJsonInEffect:off globalDateInEffect:off globalConsoleInEffect:off - Host-side live verifier retains wire evidence and owns its deadline.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-fetch, effecttsgo/global-console, effecttsgo/global-json-in-effect, effecttsgo/global-date-in-effect, effecttsgo/global-console-in-effect -- Host-side live verifier retains wire evidence and owns its deadline.
 // The live walk of a Bridgecode task to DONE in the app, on a temporary app home (G12.C2 Claude root,
 // G13.C2 Codex root, G6.C1 both). Named fields in --out: report.txt, calls.json, children.json (each
 // call's native child), canary.txt (the policy line after a compaction), forbidden-processes.jsonl.
@@ -332,7 +332,9 @@ try {
   const socketUrl = new URL(`${origin.replace(/^http/u, "ws")}/ws`);
   socketUrl.searchParams.set("orchestrationProtocol", String(ORCHESTRATION_PROTOCOL_VERSION));
   socketUrl.searchParams.set("wsTicket", ticket);
-  const protocol = RpcClient.layerProtocolSocket().pipe(
+  // As long as the app's own client waits (PING_TIMEOUT in packages/client-runtime): a busy server
+  // can be silent for a few seconds, and the default gives up after five.
+  const protocol = RpcClient.layerProtocolSocket({ pingTimeout: "15 seconds" }).pipe(
     Layer.provide(
       Socket.layerWebSocket(socketUrl.toString()).pipe(
         Layer.provide(Socket.layerWebSocketConstructorGlobal),

@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off - walks the real source tree for the scheme law.
-import * as NodeFS from "node:fs";
+// oxlint-disable effecttsgo/node-builtin-import -- searches the real source tree for the scheme law.
+import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -35,33 +35,37 @@ describe("app link scheme", () => {
   });
 
   it("G8.C1 no non-test source outside the T3 mobile app spells a t3code scheme", () => {
-    const root = NodePath.resolve(import.meta.dirname, "../../..");
-    const skip = new Set(["node_modules", "dist", "dist-electron", "resources", ".turbo"]);
-    const outOfScope = new Set(["apps/mobile", "apps/marketing"]);
     const forms = [
-      /t3code(?:-dev)?:\/\//, // a literal scheme
-      /["'`]t3code(?:-dev)?:["'`]/, // a protocol comparison
-      /t3code(?:-dev)?["'`] *\}:\/\//, // a template-built scheme
-      /scheme *(?::[^=]+)?= *["'`]t3code/, // a default scheme
+      "t3code(-dev)?://", // a literal scheme
+      "[\"'`]t3code(-dev)?:[\"'`]", // a protocol comparison
+      "t3code(-dev)?[\"'`] *[}]://", // a template-built scheme
+      "scheme *(:[^=]+)?= *[\"'`]t3code", // a default scheme
     ];
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
-        const full = NodePath.join(dir, entry.name);
-        const rel = NodePath.relative(root, full).split(NodePath.sep).join("/");
-        if (entry.isDirectory()) {
-          if (!skip.has(entry.name) && !outOfScope.has(rel)) walk(full);
-        } else if (/\.(?:[cm]?[jt]sx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
-          NodeFS.readFileSync(full, "utf8")
-            .split("\n")
-            .forEach((line, index) => {
-              if (forms.some((form) => form.test(line))) hits.push(`${rel}:${index + 1}`);
-            });
-        }
-      }
-    };
-    walk(NodePath.join(root, "apps"));
-    walk(NodePath.join(root, "packages"));
-    expect(hits).toEqual([]);
+    const sources = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"].flatMap((extension) => [
+      `apps/**/*.${extension}`,
+      `packages/**/*.${extension}`,
+    ]);
+    const outOfScope = [
+      "apps/mobile/**",
+      "apps/mobile-nitro/**",
+      "apps/marketing/**",
+      "**/resources/**",
+      "**/*.test.*",
+    ];
+    const search = NodeChildProcess.spawnSync(
+      "git",
+      [
+        "grep",
+        "--untracked",
+        "-nE",
+        ...forms.flatMap((form) => ["-e", form]),
+        "--",
+        ...sources.map((path) => `:(glob)${path}`),
+        ...outOfScope.map((path) => `:(exclude,glob)${path}`),
+      ],
+      { cwd: NodePath.resolve(import.meta.dirname, "../../.."), encoding: "utf8" },
+    );
+    expect(search.stdout).toBe("");
+    expect(search.status).toBe(1); // 1: searched and found nothing; anything higher: could not search
   });
 });

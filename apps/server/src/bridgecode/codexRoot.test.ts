@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fixture is a real Git repository with the shipped package installed.
+// oxlint-disable effecttsgo/node-builtin-import -- the fixture is a real Git repository with the shipped package installed.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -7,7 +7,7 @@ import { assert, it } from "@effect/vitest";
 import { ThreadId } from "@t3tools/contracts";
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Effect from "effect/Effect";
-import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import { buildAppPackageSync } from "./appPackage.ts";
 import * as Spine from "./BridgecodeSpine.ts";
 
@@ -59,6 +59,8 @@ it.effect(
         Spine.bridgecodeRootFor({ threadId, cwd: root, delegated: false, worktreePath: null }),
       );
       const params = CodexAdapterV2.codexThreadRuntimeParams({
+        backgroundCompaction: false,
+        lateBackgroundCompaction: false,
         threadId,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: root },

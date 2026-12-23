@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The fixtures are folders on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixtures are folders on disk.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

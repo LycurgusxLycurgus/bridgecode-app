@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - real shell processes and temporary fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- real shell processes and temporary fixtures.
 import { describe, it, expect } from "vite-plus/test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -7,7 +7,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Spine from "./BridgecodeSpine.ts";
 import { APP_PACKAGE_VERSION } from "./appPackage.ts";
-import { codexThreadRuntimeParams } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { codexThreadRuntimeParams } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 
 const message =
   "Use the app's native delegation: bridgecode_dispatch for engine calls, delegate_task only outside an active task.";
@@ -163,6 +163,8 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         BRIDGE_MARKER: marker,
       };
       const params = codexThreadRuntimeParams({
+        backgroundCompaction: false,
+        lateBackgroundCompaction: false,
         threadId: "provider-root" as never,
         mcpSession: undefined,
         runtimePolicy: { cwd: root } as never,

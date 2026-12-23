@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off processEnvInEffect:off - the fixture is a real installed project and a real Windows shell.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/process-env-in-effect -- the fixture is a real installed project and a real Windows shell.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

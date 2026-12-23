@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off, tryCatchInEffectGen:off, globalJsonInEffect:off - the engine, its checkouts, receipts and installs are local files and processes.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-json-in-effect -- the engine, its checkouts, receipts and installs are local files and processes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -1137,6 +1137,7 @@ export const makeDispatcher = (ports: DispatchPorts) =>
         `${extra.join(", ")} cannot be chosen by the root: the engine call and the task's profile decide the provider, model, effort, context and checkout`,
       );
     const input = yield* decodeDispatchInput(raw).pipe(
+      Effect.tapError((error) => Effect.logDebug("bridgecode_dispatch input refused", error)),
       Effect.mapError(
         () =>
           new BridgecodeRefusal({
@@ -1488,7 +1489,7 @@ const lastActivity = new Map<string, { readonly type: string; readonly at: numbe
 const ACTIVITY_LINE_MS = 60_000;
 
 /** The thread a provider event belongs to, when the event names one itself. */
-export function eventThreadId(event: ProviderAdapterV2Event): string | undefined {
+export function eventThreadId(event: ProviderAdapterEvent): string | undefined {
   if (event.type === "message.updated") return event.message.threadId;
   if (event.type === "turn_item.updated") return event.turnItem.threadId;
   return undefined;
@@ -1504,7 +1505,7 @@ export function mirrorProviderEvent(input: {
   readonly worktreePath: string | null | undefined;
   readonly threadId?: string | undefined;
   readonly time: string;
-  readonly event: ProviderAdapterV2Event;
+  readonly event: ProviderAdapterEvent;
   readonly claudeConfigDir?: string | undefined;
 }): boolean {
   const event = input.event;
@@ -2168,7 +2169,7 @@ export const makeInstaller = (input: {
                   firstMessage: `Start a new Bridgecode task from archived task ${task.slug} at ${archivePath}.`,
                 });
               else {
-                // @effect-diagnostics-next-line globalJsonInEffect:off - quote the recorded goal as one line.
+                // oxlint-disable-next-line effecttsgo/global-json-in-effect -- quote the recorded goal as one line.
                 const line = `- ${JSON.stringify(task.goal)} (archived at ${archivePath})\n`;
                 const rubric = NodePath.join(root, "agentic", "rubric.md");
                 if (NodeFS.existsSync(rubric)) {

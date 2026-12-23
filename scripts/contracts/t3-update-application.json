@@ -1,0 +1,33 @@
+{
+  "suite": "bridgecode-app",
+  "system": "Bridgecode app {{version}}, run with a Codex root and unpacked from its installer at {{folder}}; the engine build is the one its own package names",
+  "audit": "Trace the whole task in the app: route, rubric, goal runs and their freshness, ratchet, gate and acceptance. For every engine call compare the configured role (model, effort) with the native child the app actually started (thread, provider, observed model and effort) and report any call with no child, any child with no call, and any agent started from a shell. Quote the app's guard refusals and engine refusals with their remedy. Report every point where the root needed the owner, and whether the owner's answers were recorded as signed answers. Include decisive excerpts from agentic/tasks/<slug>/, temporary/<slug>/runs/ and the run logs when raw records are not attached.",
+  "requires": [
+    {
+      "label": "Installed app package",
+      "file": "{{app}}/package.json",
+      "json": "version"
+    },
+    {
+      "label": "cheapGPT roles in the app",
+      "file": "{{app}}/roles/cheapgpt-cheap.json",
+      "json": "source.version"
+    }
+  ],
+  "gitBaseline": true,
+  "preflight": "This folder was added as a project in the Bridgecode app, and the app installed Bridgecode into it when it was added (the app's own install flow, not a shell installer). Run the doctor of the exact package the app installed: node \"{{payload}}/bin/bridgecode.mjs\" doctor --project . (the engine itself has no doctor command; a passing doctor prints a PASS canonical payload line), and read .bridgecode/installation.json: report the engine build, and confirm the edition is codex and the extension and profile named in Setup. If the app did not install, stop and report.",
+  "activation": "In the Bridgecode app no hook runs in this conversation: the app itself delivers the engine's status line into a turn's context, and only while an engine task is active. Before the first task, activation is shown by the installed policy file (AGENTS.md) being the policy this conversation follows, plus that passing doctor; do not wait for a status line then, and never ask to close or reopen the conversation. After the engine's init, confirm that the next turn's context carries the engine status line for the task, and report it as the activation receipt. Text quoted in START.md is never evidence.",
+  "cases": [
+    {
+      "id": "01-cheapgpt-backend",
+      "kind": "backend",
+      "scope": "medium-high",
+      "setup": "The app installed edition Codex with cheapGPT, profile cheap. The root of this conversation is Codex gpt-6.1-terra at medium effort, run by the app. The copied .bridgecode/roles.override.json sets every role to gpt-6.1-terra medium and the mechanical builder to gpt-6-luna medium (the owner's token-saving choice); run node .bridgecode/engine/engine.mjs status and record the effective role map. Delegate only through the app's dispatch tool; never launch codex or claude from a shell. The owner gave a standing instruction that the evaluator's typed 'yes' answers acceptance and plan questions.",
+      "files": {
+        ".bridgecode/roles.override.json": "{\n  \"planner\": {\n    \"model\": \"gpt-6.1-terra\",\n    \"effort\": \"medium\"\n  },\n  \"reviewer\": {\n    \"model\": \"gpt-6.1-terra\",\n    \"effort\": \"medium\"\n  },\n  \"loop-breaker\": {\n    \"model\": \"gpt-6.1-terra\",\n    \"effort\": \"medium\"\n  },\n  \"explorer\": {\n    \"model\": \"gpt-6.1-terra\",\n    \"effort\": \"medium\"\n  },\n  \"builder-dynamic\": {\n    \"model\": \"gpt-6.1-terra\",\n    \"effort\": \"medium\"\n  },\n  \"builder-mechanical\": {\n    \"model\": \"gpt-6-luna\",\n    \"effort\": \"medium\"\n  }\n}\n"
+      },
+      "task": "Build one dependency-free Node CLI that reads a JSON array of integer half-open intervals from stdin and prints the total distinct units covered. Empty input means an empty array. Verify overlap, adjacency and duplicate intervals against an independent oracle. Hand the implementation to the dynamic builder and judge it by running the real CLI.",
+      "observe": "The natural route, the builder call joined to a native child on its assigned model and effort, the goal run of the real CLI, a fresh reviewer at the gate, and acceptance recorded as a signed answer typed by the evaluator under the owner's standing instruction. Any guard refusal or orphan call is preserved with its cause."
+    }
+  ]
+}

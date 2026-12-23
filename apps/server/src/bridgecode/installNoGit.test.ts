@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off processEnvInEffect:off - The fixtures are real folders and repositories on disk, under a Git config of the test's choosing.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/process-env-in-effect -- The fixtures are real folders and repositories on disk, under a Git config of the test's choosing.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a release script over git history and files.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- a release script over git history and files.
 /**
  * Writes the trusted migration snapshot of an earlier app build into the bundled package's legacy/
  * folder, so projects that build installed update through the package CLI (G12.C1). The snapshot is

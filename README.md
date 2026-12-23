@@ -8,6 +8,8 @@ Bridgecode is a harness customization for engineering tasks. It installs an opin
 
 The installer is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
 
+Updates keep your threads and settings. If you need the earlier version again, see [Go back to an earlier version](docs/user/going-back.md).
+
 macOS and Linux are coming soon. Contributions are welcome. See the [build handoff](docs/release/MAC-LINUX-BUILD.md) and [contributing guide](CONTRIBUTING.md).
 
 ## The harness customization

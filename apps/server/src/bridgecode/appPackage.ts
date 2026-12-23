@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the shipped package is built from a pinned package read as files on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- the shipped package is built from a pinned package read as files on disk.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

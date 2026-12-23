@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fixtures are real Git repositories, engine processes and files on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- the fixtures are real Git repositories, engine processes and files on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -16,8 +16,8 @@ import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterAll } from "vite-plus/test";
 
-import * as ClaudeAdapterV2 from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
-import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as ClaudeAdapterV2 from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import { AttachmentToolkit } from "../mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../mcp/toolkits/environment/tools.ts";
@@ -425,7 +425,7 @@ const refusalOf = <A>(exit: Exit.Exit<A, Spine.BridgecodeRefusal>) =>
   Exit.isFailure(exit) ? String(exit.cause) : "not refused";
 
 const decodeProviderEvent = Schema.decodeUnknownSync(
-  Schema.toCodecJson(ProviderAdapter.ProviderAdapterV2Event),
+  Schema.toCodecJson(ProviderAdapter.ProviderAdapterEvent),
 );
 const T0 = "2026-01-01T00:00:00.000Z";
 const atSecond = (s: number) =>
@@ -1380,7 +1380,7 @@ describe.skipIf(!HAS_PACKAGE)(
               const sandbox = Spine.effectiveSandbox(role, runtimeMode);
               assert.deepStrictEqual(sandbox, role, name);
               const base = { runtimeMode, interactionMode: "default" as const, cwd: BASE };
-              const turn = (runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) =>
+              const turn = (runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
                 CodexAdapterV2.buildCodexTurnStartParams({
                   nativeThreadId: "codex-mode",
                   codexInput: [{ type: "text", text: "go" }],
@@ -1484,7 +1484,7 @@ describe.skipIf(!HAS_PACKAGE)(
           Spine.observeCodexRecord("codex-native-early", "thread/read", {
             thread: { id: "codex-native-early", model: "gpt-6.1-terra", reasoningEffort: "medium" },
           });
-          const mirror = (event: ProviderAdapter.ProviderAdapterV2Event, time: string) =>
+          const mirror = (event: ProviderAdapter.ProviderAdapterEvent, time: string) =>
             Spine.mirrorProviderEvent({
               cwd: codex.child.cwd,
               worktreePath: codex.child.worktreePath,
@@ -1521,7 +1521,7 @@ describe.skipIf(!HAS_PACKAGE)(
           const reply =
             "Built it.\n\n- G1.C1 | MET | evidence: node add.js 2 3 printed 5 (claude-haiku would say otherwise)\n";
           const mirror = (
-            event: ProviderAdapter.ProviderAdapterV2Event,
+            event: ProviderAdapter.ProviderAdapterEvent,
             time: string,
             who: Child = codex.child,
             claudeConfigDir?: string,
@@ -1772,8 +1772,8 @@ describe.skipIf(!HAS_PACKAGE)(
         "orchestration-v2/ThreadLaunchService.ts",
         "orchestration-v2/RuntimePolicy.ts",
         "orchestration-v2/ProviderEventIngestor.ts",
-        "orchestration-v2/Adapters/ClaudeAdapterV2.ts",
-        "orchestration-v2/Adapters/CodexAdapterV2.ts",
+        "orchestration-v2/Adapters/ClaudeAdapter.ts",
+        "orchestration-v2/Adapters/CodexAdapter.ts",
         "ws.ts",
       ];
       const named = dispatchPath.flatMap((f) =>
@@ -1858,6 +1858,8 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
           if (target.driver === "codex") {
             // the thread T3 starts for the child, then the turn it sends on it
             const start = CodexAdapterV2.codexThreadRuntimeParams({
+              backgroundCompaction: false,
+              lateBackgroundCompaction: false,
               threadId: null,
               mcpSession: undefined,
               modelSelection,
@@ -2266,7 +2268,7 @@ it("ignores provider events from a thread that is not the call's child", () => {
       sandbox: { interactionMode: "default", sandbox: { type: "readOnly" } },
     }),
   );
-  const send = (threadId: string, event: ProviderAdapter.ProviderAdapterV2Event) =>
+  const send = (threadId: string, event: ProviderAdapter.ProviderAdapterEvent) =>
     Spine.mirrorProviderEvent({ cwd: worktree, worktreePath: worktree, time: T0, event, threadId });
   send("OLD", providerEvent.message("codex", "OLD", "old reply"));
   send("OLD", providerEvent.terminal("codex", "old-provider", "completed"));
@@ -2662,12 +2664,16 @@ it("G1.C6 provider launch options follow the installed project across checkouts"
         cwd,
       );
       const codex = CodexAdapterV2.codexThreadRuntimeParams({
+        backgroundCompaction: false,
+        lateBackgroundCompaction: false,
         threadId: delegated,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd },
       });
       assert.strictEqual(codex.config.project_doc_max_bytes, restricted ? 0 : undefined, cwd);
       const root = CodexAdapterV2.codexThreadRuntimeParams({
+        backgroundCompaction: false,
+        lateBackgroundCompaction: false,
         threadId: ThreadId.make("root-matrix"),
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd },
