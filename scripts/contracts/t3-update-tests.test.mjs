@@ -22,11 +22,12 @@ describe("a group", () => {
 NodeTest.test("a failure only here is named, and a test that did not run is no pass", () => {
   const scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-update-tests-"));
   const links = [];
-  const project = (name, ours) => {
+  const project = (name, ours, installed = true) => {
     for (const folder of ["apps/server", "packages/shared"]) {
       const root = NodePath.join(scratch, name, folder);
       NodeFS.mkdirSync(NodePath.join(root, "src"), { recursive: true });
       NodeFS.writeFileSync(NodePath.join(root, "package.json"), '{ "type": "module" }');
+      if (!installed) continue;
       links.push(NodePath.join(root, "node_modules"));
       NodeFS.symlinkSync(INSTALLED, links.at(-1), "junction");
     }
@@ -36,28 +37,31 @@ NodeTest.test("a failure only here is named, and a test that did not run is no p
     );
     return NodePath.join(scratch, name);
   };
-  try {
-    const plain = project("plain", false);
-    const cwd = project("ours", true);
-    const out = NodePath.join(scratch, "out");
-    // The server has no tests here, so its parts are given as done.
-    NodeFS.mkdirSync(out);
-    for (let part = 1; part <= 8; part++)
+  const compare = (plain, cwd) => {
+    const out = NodeFS.mkdtempSync(NodePath.join(scratch, "out-"));
+    // The server and the web app have no tests here, so their parts are given as done.
+    const parts = Array.from({ length: 8 }, (_, i) => `all-apps-server-${i + 1}-8.json`);
+    for (const file of [...parts, "all-apps-web-in-a-browser.json"])
       NodeFS.writeFileSync(
-        NodePath.join(out, `all-apps-server-${part}-8.json`),
+        NodePath.join(out, file),
         JSON.stringify({ passed: 0, failing: {}, passing: {} }),
       );
-    NodeFS.writeFileSync(
-      NodePath.join(out, "all-apps-web-in-a-browser.json"),
-      JSON.stringify({ passed: 0, failing: {}, passing: {} }),
-    );
     const { status } = NodeChildProcess.spawnSync(process.execPath, [SCRIPT, plain, out], { cwd });
-    const text = NodeFS.readFileSync(NodePath.join(out, "tests.txt"), "utf8");
+    return { status, text: NodeFS.readFileSync(NodePath.join(out, "tests.txt"), "utf8") };
+  };
+  try {
+    const cwd = project("ours", true);
+    const { status, text } = compare(project("plain", false), cwd);
     NodeAssert.match(text, /^fails on unmodified T3 too: \S+ :: a group fails \(in both\)$/mu);
     NodeAssert.match(text, /^ONLY OURS FAILS: \S+ :: a group fails here only /mu);
     NodeAssert.match(text, /^DID NOT RUN ALONE: \S+ :: a group changes its name /mu);
     NodeAssert.doesNotMatch(text, /^passes alone/mu);
     NodeAssert.equal(status, 1);
+    // A T3 checkout that was never installed runs nothing, so it excuses nothing.
+    const bare = compare(project("bare", false, false), cwd);
+    NodeAssert.doesNotMatch(bare.text, /^(?:fails on unmodified T3|passes alone)/mu);
+    NodeAssert.match(bare.text, /^DID NOT RUN ALONE: \S+ :: a group fails here only /mu);
+    NodeAssert.equal(bare.status, 1);
   } finally {
     // Each link goes first, so that nothing behind it is touched.
     for (const link of links) NodeFS.unlinkSync(link);

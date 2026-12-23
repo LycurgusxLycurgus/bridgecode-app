@@ -54,6 +54,9 @@ function vitest(root, folder, args) {
   });
 }
 
+// A run without a report names the folder instead of a file.
+const noReport = ({ failing }) => Object.keys(failing).some((path) => !/\.\w+$/u.test(path));
+
 /** Runs `jobs` a few at a time; a job already saved is not run again. */
 async function pool(jobs, lanes) {
   const results = new Map();
@@ -62,22 +65,30 @@ async function pool(jobs, lanes) {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const file = saved(job.name);
       const started = Date.now();
-      if (!NodeFS.existsSync(file)) {
-        NodeFS.writeFileSync(file, JSON.stringify(await job.run(), null, 2));
-        const failing = Object.keys(read(file).failing).length;
+      const done = NodeFS.existsSync(file);
+      const result = done ? read(file) : await job.run();
+      results.set(job, result);
+      if (!done) {
+        // Without a report nothing is known, so repeating the command runs it again.
+        if (!noReport(result)) NodeFS.writeFileSync(file, JSON.stringify(result, null, 2));
+        const failing = Object.keys(result.failing).length;
         const minutes = ((Date.now() - started) / 60_000).toFixed(1);
         console.log(`${job.name}: ${minutes} min, ${failing} file(s) failing`);
       }
-      results.set(job, read(file));
     }
   };
   await Promise.all(Array.from({ length: lanes }, lane));
   return results;
 }
 
+const tested = (folder) =>
+  NodeFS.existsSync(folder) &&
+  NodeFS.readdirSync(folder, { recursive: true }).some((file) =>
+    /\.test\.[cm]?[jt]sx?$/u.test(file),
+  );
 const packages = NodeFS.readdirSync("packages").map((name) => `packages/${name}`);
 const folders = ["apps/web", "apps/desktop", ...packages].filter((folder) =>
-  NodeFS.existsSync(NodePath.join(folder, "src")),
+  tested(NodePath.join(folder, "src")),
 );
 // Folders beside src that have tests, such as replays. The method in resources has its own test command.
 const beside = (folder) => {
@@ -85,11 +96,7 @@ const beside = (folder) => {
     .filter(
       (entry) => entry.isDirectory() && !/^(?:src|resources|node_modules|dist)$/u.test(entry.name),
     )
-    .filter(({ name }) =>
-      NodeFS.readdirSync(NodePath.join(folder, name), { recursive: true }).some((file) =>
-        /\.test\.[cm]?[jt]sx?$/u.test(file),
-      ),
-    );
+    .filter(({ name }) => tested(NodePath.join(folder, name)));
   return found.map(({ name }) => `${name}/`);
 };
 const parts = Array.from({ length: SERVER_PARTS }, (_, i) => `${i + 1}/${SERVER_PARTS}`);
@@ -126,8 +133,6 @@ const again = (root, path, tests) => {
   const names = tests.some(wholeFile) ? [] : ["-t", `^(?:${tests.map(literal).join("|")})$`];
   return vitest(root, folder, [path.slice(folder.length + 1) || "src", ...names]);
 };
-// A run without a report names the folder instead of a file.
-const noFile = (path) => !/\.\w+$/u.test(path);
 const rows = [];
 const failing = [...first.values()].flatMap((result) => Object.entries(result.failing));
 const rerun = (side, round, path, tests) => ({
@@ -142,18 +147,21 @@ await pool(
 // Alone from here, so nothing fails because of another run.
 for (const [path, tests] of failing) {
   const count = Object.fromEntries(
-    tests.map((test) => [test, { ours: 0, theirs: 0, rounds: 0, ran: 0 }]),
+    tests.map((test) => [test, { ours: 0, theirs: 0, rounds: 0, ran: 0, unknown: 0 }]),
   );
   const stillFailing = async (side, round, open) => {
     if (!open.length) return [];
     const job = rerun(side, round, path, open);
-    const { failing: bad, passing } = (await pool([job], 1)).get(job);
+    const result = (await pool([job], 1)).get(job);
+    const { failing: bad, passing } = result;
+    // Nothing is known of T3 without its report, so it excuses nothing.
+    if (side === "theirs" && noReport(result)) for (const test of open) count[test].unknown++;
     // A file that did not load is settled by any of its tests.
     const among = (found, test) =>
       wholeFile(test)
         ? Object.entries(found).some(([file, names]) => file.startsWith(path) && names.length)
         : found[path]?.includes(test);
-    const failed = open.filter((test) => among(bad, test) || Object.keys(bad).some(noFile));
+    const failed = open.filter((test) => among(bad, test) || (side === "ours" && noReport(result)));
     for (const test of failed) count[test][side]++;
     if (side === "ours")
       for (const test of open) if (failed.includes(test) || among(passing, test)) count[test].ran++;
@@ -170,10 +178,10 @@ for (const [path, tests] of failing) {
   for (const test of tests) rows.push({ path, test, ...count[test] });
 }
 
-const verdict = ({ ours: mine, theirs, rounds, ran }) => {
+const verdict = ({ ours: mine, theirs, rounds, ran, unknown }) => {
   if (theirs > 0) return "fails on unmodified T3 too";
   // Nothing failed because nothing ran, so this says nothing about the test.
-  if (ran < rounds) return "DID NOT RUN ALONE";
+  if (ran < rounds || unknown > 0) return "DID NOT RUN ALONE";
   if (mine === 0) return "passes alone";
   return mine === rounds ? "ONLY OURS FAILS" : "UNRELIABLE HERE";
 };
