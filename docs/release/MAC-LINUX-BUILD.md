@@ -10,6 +10,8 @@ Choose **Add project → Local folder**. The five-second timer installs Bridgeco
 
 The app keeps its state under `~/.bridgecode-app` and its desktop profile under `~/Library/Application Support/bridgecode`. Its terminal command is `bcode`. The app can link this into a writable user bin directory. Changes to the shell profile are optional.
 
+For optional on-device speech input, enable Dictation and install the desired language in macOS. An available language alone does not establish that the system permits transcription. If the helper reports that Siri and Dictation are disabled, check System Settings → Keyboard → Dictation.
+
 ## Prepare the host
 
 Root `package.json` pins Node 26.13.1 and pnpm 12.14.0. No Bun version is specified. Install Git, [Vite+](https://viteplus.dev/guide/), Rust and Cargo. From the repository root run `vp i`. See `docs/operations/00_development.md` and the prerequisite probes in `scripts/build-desktop-artifact.ts`.
@@ -49,12 +51,12 @@ Leave signing variables unset and omit `--signed`. Signing discovery defaults of
 
 ## Test a copied Mac app
 
-Run the following from the source root, with the installed copy closed.
+Run the following from the source root, with the installed copy closed. A cold Intel launch under Rosetta can take over a minute.
 
 ```sh
 APP=/Applications/Bridgecode.app
 node apps/desktop/scripts/verify-macos.mjs "$APP"
-node apps/server/scripts/verify-bridgecode-live.ts --app "$APP" --install-only --no-git --timeout 180
+node apps/server/scripts/verify-bridgecode-live.ts --app "$APP" --install-only --no-git --timeout 300
 ```
 
 The first command launches the GUI with a temporary home and a system-only PATH. It adds a Git project, finishes setup without sign-in, checks both versions in Settings, and exercises the bundled Node launcher, doctor, bcode and a real terminal. The second runs the packaged server over its desktop protocol, checks the installed engine against the shipped files, and verifies repository creation and task initialization. It probes configured provider status and writes its evidence to a temporary directory. Keep that evidence private. With `--install-only` it sends no model prompt.

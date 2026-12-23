@@ -12,9 +12,11 @@ import { chromium } from "playwright-core";
 const app = NodePath.resolve(process.argv[2] ?? "/Applications/Bridgecode.app");
 const executable = NodePath.join(app, "Contents/MacOS/Bridgecode");
 const resources = NodePath.join(app, "Contents/Resources");
+// Match the desktop backend readiness budget on cold Intel launches under Rosetta.
+const startupTimeout = 180_000;
 const run = (file, args, options = {}) =>
   NodeChildProcess.execFileSync(file, args, {
-    timeout: 60000,
+    timeout: startupTimeout,
     encoding: "utf8",
     ...options,
   }).trim();
@@ -72,7 +74,7 @@ child.stderr.on("data", (chunk) => {
 const exited = NodeEvents.once(child, "exit");
 let browser, page;
 async function waitFor(get, label) {
-  const end = Date.now() + 90000;
+  const end = Date.now() + startupTimeout;
   while (Date.now() < end && child.exitCode === null && !child.signalCode) {
     const value = get();
     if (value) return value;
@@ -95,7 +97,7 @@ try {
         .find((p) => p.url().startsWith("bridgecode://app/")),
     "the app window",
   );
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(startupTimeout);
   const button = (name) => page.getByRole("button", { name, exact: true }).first();
   await button("Start without an agent").click();
   await button("Add project").click();
