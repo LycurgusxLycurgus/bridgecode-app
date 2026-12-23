@@ -1,8 +1,8 @@
-TOKENS_USED: ~4972
+TOKENS_USED: ~5276
 
 ## Overview
 
-- Monorepo from T3 Code at `ed547854`: Node 26.13.1, pnpm via Vite+ (`vp`), TypeScript with Effect; Electron desktop wrapping a React/Vite renderer and a bundled local Node server.
+- Monorepo from T3 Code at the release and commit `scripts/t3-base.json` pins: Node 26.14.0, pnpm via Vite+ (`vp`), TypeScript with Effect; Electron desktop wrapping a React/Vite renderer and a bundled local Node server.
 - Entry points: `apps/server/src/bin.ts` (server), `apps/desktop` (Electron shell), `apps/web` (renderer); the Bridgecode engine is `node .bridgecode/engine/engine.mjs`.
 - Run: `vp i`, `vp run dev:desktop` (desktop), `vp run dev` (browser renderer); package: `vp run dist:desktop:win:x64`.
 - Check: `vp run check:changed` before handing back; iterate with `vp test run <files>` from the owning package and `vp run typecheck`; never repo-wide checks unless asked.
@@ -14,8 +14,8 @@ TOKENS_USED: ~4972
 - `apps/server/src/orchestration-v2/EventSink.ts`: commits events, projections, receipts and outbox effects in one transaction.
 - `apps/server/src/orchestration-v2/EffectWorker.ts`: runs side effects after commit and feeds results back as commands.
 - `apps/server/src/orchestration-v2/ThreadLaunchService.ts`: child and thread launch, worktree creation from a base.
-- `apps/server/src/orchestration-v2/DelegatedCompletionDelivery*` and `DelegatedTaskQuestionReactor.ts`: child results and questions delivered to the parent.
-- `apps/server/src/orchestration-v2/Adapters/{ClaudeAdapterV2,CodexAdapterV2}.ts`: the two provider adapters 0.1 uses.
+- `apps/server/src/orchestration-v2/ProviderContinuationService.ts` and `DelegatedTaskQuestionReactor.ts`: child results and questions delivered to the parent.
+- `apps/server/src/orchestration-v2/Adapters/{ClaudeAdapter,CodexAdapter}.ts`: the two provider adapters 0.1 uses.
 - `apps/server/src/mcp/toolkits/orchestrator/{tools,handlers}.ts`: `delegate_task`, `task_cancel` and the other orchestration tools exposed to agents.
 - `apps/server/src/mcp/OrchestratorMcpService.ts`: the delegate service beneath those handlers.
 - `packages/provider-core/src/server/orchestrationInstructions.ts`: dispatch instructions injected into every provider session.
@@ -23,8 +23,9 @@ TOKENS_USED: ~4972
 - `packages/contracts/`: typed wire contracts; `packages/client-runtime/`: shared client connection and domain state.
 - `apps/desktop/`, `apps/web/`: shell and renderer; `scripts/build-desktop-artifact.ts`: Windows packaging, staged identity, payload check and compile cache.
 - `apps/desktop/resources/bridgecode/`: the pinned 4.6.0 method, vendored unchanged; packaged as `resources/bridgecode` beside the app.
-- `apps/server/src/bridgecode/`: the method spine (`BridgecodeSpine.ts`: payload, install on project open, calls, receipts), `openProject.ts`, `enginePatch.ts`; `apps/server/scripts/verify-bridgecode-live.ts`: the live walk on an installed app.
+- `apps/server/src/bridgecode/`: the method spine (`BridgecodeSpine.ts`: payload, install on project open, calls, receipts), `databaseCopy.ts` (the copy left before an upgrade); `apps/server/scripts/verify-bridgecode-live.ts`: the live walk on an installed app.
 - `packages/shared/src/url.ts`: `desktopAppScheme`, the one desktop scheme every emitted link and trusted origin uses.
+- `scripts/t3-update.mjs`, `docs/internals/18_t3-updates.md`, `docs/internals/t3-updates/`: how a T3 release comes in, by script and by judgment, and one record per update.
 - `docs/internals/`: T3's architecture notes by area (orchestration, providers, auth, testing, performance); read the matching one before changing its area.
 - `.bridgecode/engine/`, `.bridgecode/roles/`, `bridgecode/`, `CLAUDE.md`: the Bridgecode method, package-owned.
 - `apps/mobile`, `apps/marketing`, `packages/source-control-*`, `packages/provider-*` other than core, Claude and Codex: retained upstream trees outside the 0.1 surface.
@@ -42,7 +43,7 @@ TOKENS_USED: ~4972
 - A-07: Client mutations use `createEnvironmentRpcCommand`, protected methods are declared in `CLIENT_GUARDED_RPC_SCOPES`, UI is gated with `permissionAtom`, raw RPC clients stay in `rpc/` | the server stays authoritative | enforced by `packages/contracts/src/clientRpcPermissions.ts` and `apps/server/src/auth/RpcAuthorization.ts`
 - A-08: Comments only for a constraint, quirk or invariant the code cannot show, 1–4 lines; `components/ui` exports own their look; React effects state their reason | enforced by lint rules `t3code/no-low-value-comments`, `shadcn/no-restyle`, `t3code/no-unreasoned-state-sync`
 - A-09: Plans, research notes and agent scratch never enter the tree | enforced by `.git/info/exclude` (`temporary/`, `agentic/tasks/`, `.bridgecode/git/`)
-- A-10: The Bridgecode method files and the product specification are byte-exact copies of their sources and outside the formatter | vp fmt rewrote `CLAUDE.md` and the specification once, and a hand edit of the vendored step-back card shipped once | enforced by the fmt and lint ignorePatterns in `vite.config.ts` and, for the vendored package the installer ships, `apps/server/src/bridgecode/vendoredPackage.test.ts`
+- A-10: The Bridgecode method files and the product specification are byte-exact copies of their sources and outside the formatter | vp fmt rewrote `CLAUDE.md` and the specification once, and a hand edit of the vendored step-back card shipped once | enforced by the fmt and lint ignorePatterns in `vite.config.ts` and, for the vendored package the installer ships, `apps/server/src/bridgecode/packageShippedDiff.test.ts`
 - A-11: Every change weighs its performance cost: websocket payload size, list rendering, and no continuously repainting animations | upstream's regressions came mostly from these, and repainting animations peg the GPU on high-refresh displays | enforced by the reviewer against `docs/internals/16_performance-regressions.md`
 - A-12: Server features are Effect services using `Effect.fn("Service.operation")` behind thin transport handlers; types are inferred rather than annotated, and `any` is not used | enforced by `vp run typecheck` and the reviewer against `docs/internals/02_effect-services.md`
 - A-13: Tests follow `docs/internals/15_testing.md`: a bug fix is proved by a test seen failing first, async work is drained without sleeps or polling, browser tests use `await using screen = await render(...)` | enforced by lint rules `t3code/no-polling-loop-in-tests`, `t3code/no-real-time-wait-in-tests`, `t3code/no-manual-effect-runtime-in-tests`
@@ -58,6 +59,7 @@ TOKENS_USED: ~4972
 - A-25: An update verifies each managed file against the folder's own install record (`installation.json` managedFiles), set by `appPackage.ts`'s substitutions of the package's `install.mjs` and `verification.mjs`; a missing file is rewritten; Repair renames each changed file to `<file>.backup` before it installs | the package's stored copy of a version is not what every folder of that version received | enforced by G15.C1 (`scripts/contracts/app-fixes-g15c1.sh`, on the variant build 1ada8ee9d8) and G15.C3
 - A-26: Git is the engine's ratchet (BEST is a commit), so a folder in no repository gets one at install, before any method file: `ensureRepository` in `BridgecodeSpine.ts` runs `git init`, writes a `.gitignore` for dependencies and secrets only when none exists (never build output, which can be the product), and commits the folder's files under the user's identity or Bridgecode's, with no remote; the engine's `init` refuses without a commit and names the fix; the agent's PATH is the codex/claude refusals, then the machine's PATH, then the app's `node` launcher, since the Codex sandbox cannot read the install folder | a Codex root in an exported folder met Git's bare error and edited outside the engine, and the launcher first on PATH shadowed the machine's Node | enforced by G17.C1–C3 (`installNoGit.test.ts`, `scripts/contracts/app-git-guard-law.mjs`, `agentPath.test.ts`)
 - A-27: A Bridgecode root's task work enters the engine's record: during an active task (branch `bc/<slug>`, state not DONE or STOPPED) the server's `delegate_task` handler refuses a root before any child starts and names `bridgecode_dispatch`; outside a task `delegate_task` stays; the active task is read by one helper (`branchTask`/`activeRootTask` in `BridgecodeSpine.ts`) | a Codex root in the user's app test built a whole task through `delegate_task` with the engine never asked, so no engine refusal could fire | enforced by G18.C1 (`apps/server/src/mcp/delegateGuard.test.ts`)
+- A-28: A T3 release comes in by `docs/internals/18_t3-updates.md`: T3's version wins unless Bridgecode needs the difference, our code lives in files T3 doesn't have, and the app copies its database before it upgrades it | an update once took two days, most of it spent on proof | enforced by G25 and G26
 
 ## Vetoes
 
