@@ -591,7 +591,7 @@ const popup = async () => {
   );
   check(
     "G9.C1",
-    /No repository/u.test(popupText),
+    /No Git repository here/u.test(popupText),
     "a folder without its own repository is told so",
   );
 

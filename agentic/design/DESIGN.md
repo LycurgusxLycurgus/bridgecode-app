@@ -36,6 +36,6 @@ They use the app's own parts (`apps/web/src/components/ui`), font and theme colo
 
 ## Seen running
 
-2026-12-23, from source: every popup step, in dark; Settings > Engine for all projects and for one, in dark, and for one in light; a choice applied for real.
+2026-12-23, from source: every popup step, in dark, and in light from the packaged app; Settings > Engine for all projects and for one, in dark, and for one in light; a choice applied for real.
 
 2026-12-23, from source: Settings with Engine at rest and selected, dark and light; the title bar, dark and light; the icon at 16 to 128 px. The new icon on an installed app's desktop and taskbar has not been seen yet.
