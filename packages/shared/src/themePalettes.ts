@@ -228,7 +228,7 @@ export const T3_CODE_DARK_THEME_COLORS: ThemeColors = {
   codeBackground: "#111111",
   codeForeground: "#f5f5f5",
   sidebar: "#000000",
-  sidebarForeground: "#f1f3f7",
+  sidebarForeground: "#f5f5f5",
   sidebarMutedForeground: "#a3a3a3",
   sidebarControlSurface: "#0a0a0a",
   sidebarRowHover: "#131313",

@@ -39,6 +39,7 @@ import {
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
+import { BridgecodeMark } from "../BridgecodeMark";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
@@ -102,7 +103,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
   "/settings/general": Settings2Icon,
-  "/settings/engine": Settings2Icon,
+  "/settings/engine": BridgecodeMark,
   "/settings/diagnostics": WrenchIcon,
   "/settings/voice": MicIcon,
   "/settings/appearance": PaletteIcon,

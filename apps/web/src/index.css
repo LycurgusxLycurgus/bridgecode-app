@@ -1405,7 +1405,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   @variant dark {
     --background: #000;
-    --foreground: #f1f3f7;
+    --foreground: var(--color-neutral-100);
     --card: #000;
     --card-foreground: var(--foreground);
     --accent: #191a1d;

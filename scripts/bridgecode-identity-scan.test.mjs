@@ -11,23 +11,23 @@ const sha = (file) =>
     .update(NodeFS.readFileSync(NodePath.join(root, file)))
     .digest("hex");
 const images = {
-  "apps/web/public/favicon.ico": "f9c08e63418b07c56126a933194e5cafa218ed687fba095f7360a1b86e6a640d",
+  "apps/web/public/favicon.ico": "752cad28320ecf087f87c31fcc0b2aa7bf395bee869bf79a50626244a74b78bc",
   "apps/web/public/favicon-16x16.png":
-    "3346cbc72848e49ed18c600b8ccc72ab1eef8dcf3218d4953f91377e8cc730db",
+    "82fa74c224ea472ab00454bd847289acf7050125538dd83fe060565a13ec3633",
   "apps/web/public/favicon-32x32.png":
-    "51992b043da651b764bd47ed4f0518984baa6c9c24f849f62c0ff49b880804b8",
+    "889aee16a7dc8fac1c89cbf58a4ae0d759cff47dc3a522eed06cc2eddfed9171",
   "apps/web/public/apple-touch-icon.png":
-    "31edcef0169a59a287539d1b6c5a66e4874c1e9e168749c8ca11fc441cf822c8",
+    "673fca61b64c9c40ad21fde3905fb69abaa4812aac1e861fb23e0fbcbce7f83f",
   "apps/web/public/icon-192x192.png":
-    "e762bed5f9d92e7e9bd6d6c663d4a50b7d63b4260cccb918f93ee9f9826d63a9",
+    "54a2a39ced518b522d705ef4a1e60a5fdaaeb929b719eb213121652b82051229",
   "apps/web/public/icon-512x512.png":
-    "ba5b9adc8f005fadba800562c34deec0a83041bc9920bd805f16e106be855794",
+    "56d182cb572a70b9ffa482d05351f7c185c4698ceedb955bb10dedaf1f35e2f7",
   "assets/prod/t3-black-windows.ico":
-    "f9c08e63418b07c56126a933194e5cafa218ed687fba095f7360a1b86e6a640d",
+    "752cad28320ecf087f87c31fcc0b2aa7bf395bee869bf79a50626244a74b78bc",
   "assets/nightly/nightly-windows.ico":
-    "f9c08e63418b07c56126a933194e5cafa218ed687fba095f7360a1b86e6a640d",
+    "752cad28320ecf087f87c31fcc0b2aa7bf395bee869bf79a50626244a74b78bc",
   "assets/dev/blueprint-windows.ico":
-    "f9c08e63418b07c56126a933194e5cafa218ed687fba095f7360a1b86e6a640d",
+    "752cad28320ecf087f87c31fcc0b2aa7bf395bee869bf79a50626244a74b78bc",
 };
 const desktop = [
   "apps/desktop/src/app/DesktopEnvironment.ts",
