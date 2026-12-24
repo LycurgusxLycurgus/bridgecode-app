@@ -4,7 +4,7 @@ Bridgecode is a harness customization for engineering tasks. It installs an opin
 
 ## Download
 
-**[Download Bridgecode 0.1.17 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.17-engine.12/Bridgecode-0.1.17-engine.12-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
+**[Download Bridgecode 0.1.17 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.17-engine.12.2/Bridgecode-0.1.17-engine.12.2-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
 
 The installer is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
 
