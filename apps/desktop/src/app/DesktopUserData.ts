@@ -3,8 +3,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPath")(
-  function* (input: { readonly appDataDirectory: string; readonly isDevelopment: boolean }) {
+  function* (input: {
+    readonly appDataDirectory: string;
+    readonly userDataDirectoryOverride?: string | undefined;
+    readonly isDevelopment: boolean;
+  }) {
     const path = yield* Path.Path;
+    if (input.isDevelopment && input.userDataDirectoryOverride !== undefined)
+      return path.resolve(input.userDataDirectoryOverride);
     // Its own profile, never another app's: T3 Code's Local State holds that app's keys.
     return path.join(input.appDataDirectory, input.isDevelopment ? "bridgecode-dev" : "bridgecode");
   },

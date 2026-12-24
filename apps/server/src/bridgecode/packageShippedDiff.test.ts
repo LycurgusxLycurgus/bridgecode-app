@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - compare the package's actual bytes on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- compare the package's actual bytes on disk.
 import * as NodeFS from "node:fs";
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";

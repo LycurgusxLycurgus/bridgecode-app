@@ -1,7 +1,7 @@
 import type { ToolActivityIcon, ToolActivitySource } from "@t3tools/contracts";
 import {
+  isT3McpServerName,
   resolveT3McpToolDefinition,
-  T3_MCP_SERVER_ALIASES,
 } from "@t3tools/shared/t3McpToolPresentation";
 
 export function normalizeMcpText(value: unknown, maxLength = 160): string | undefined {
@@ -46,7 +46,7 @@ export function mcpToolPresentation(input: {
     normalizeMcpText(input.title) ??
     (server && tool ? normalizeMcpText(tool.replace(/[_-]+/gu, " ")) : undefined);
   if (!server) return title ? { title } : {};
-  const name = T3_MCP_SERVER_ALIASES.has(server.toLowerCase())
+  const name = isT3McpServerName(server)
     ? "Bridgecode"
     : (normalizeMcpText(input.serverDisplayName) ??
       normalizeMcpText(source && Reflect.get(source, "name")) ??

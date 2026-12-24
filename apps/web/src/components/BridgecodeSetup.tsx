@@ -8,8 +8,8 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { Cause } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useId, useRef, useState } from "react";
-import { T, msg, useGT } from "gt-react";
-import { m } from "../i18n/messages";
+import { T, msg, useGT, useMessages } from "gt-react";
+import type { MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { serverEnvironment } from "../state/server";
@@ -58,20 +58,20 @@ const codexSignedIn = (providers: readonly ServerProvider[]) =>
   providers.some((p) => p.driver === "codex" && p.enabled && p.auth.status === "authenticated");
 /** Why the edition's root cannot run: Claude editions need Opus 5.5, Codex only a signed-in Codex instance. */
 function rootUnavailable(
+  m: MessageResolver,
   providers: readonly ServerProvider[],
   edition: Choice["edition"],
 ): string | null {
   if (edition === "codex")
     return codexSignedIn(providers)
       ? null
-      : m(
-          msg("Codex only needs a signed-in Codex instance; there is no signed-in Codex instance."),
-        );
+      : m(msg`Codex only needs a signed-in Codex instance; there is no signed-in Codex instance.`);
   return advertises(providers, "Opus 5.5", "medium")
     ? null
-    : m(msg("Opus 5.5 at medium is not advertised by a signed-in Claude instance."));
+    : m(msg`Opus 5.5 at medium is not advertised by a signed-in Claude instance.`);
 }
 function unavailable(
+  m: MessageResolver,
   providers: readonly ServerProvider[],
   edition: Choice["edition"],
   profile: keyof typeof profiles,
@@ -79,23 +79,20 @@ function unavailable(
   for (const row of profiles[profile].editions[edition].rows) {
     if (!advertises(providers, row.model, row.effort))
       return m(
-        msg("{model} at {effort} is not advertised by a signed-in {provider} instance.", {
-          model: row.model,
-          effort: row.effort,
-          provider: row.model.startsWith("gpt-") ? "codex" : "claude",
-        }),
+        msg`${{ model: row.model }} at ${{ effort: row.effort }} is not advertised by a signed-in ${{ provider: row.model.startsWith("gpt-") ? "codex" : "claude" }} instance.`,
       );
   }
   return null;
 }
 export function choiceUnavailable(
+  m: MessageResolver,
   providers: readonly ServerProvider[],
   choice: Choice,
 ): string | null {
   return (
-    rootUnavailable(providers, choice.edition) ??
-    (choice.cheap === "off" ? null : unavailable(providers, choice.edition, choice.cheap)) ??
-    (choice.council === "off" ? null : unavailable(providers, choice.edition, choice.council))
+    rootUnavailable(m, providers, choice.edition) ??
+    (choice.cheap === "off" ? null : unavailable(m, providers, choice.edition, choice.cheap)) ??
+    (choice.council === "off" ? null : unavailable(m, providers, choice.edition, choice.council))
   );
 }
 export function ChoicePicker({
@@ -109,6 +106,7 @@ export function ChoicePicker({
 }) {
   const groupId = useId();
   const gt = useGT();
+  const m = useMessages();
   return (
     <div className="[&_fieldset]:my-3.5 [&_fieldset]:border-0 [&_fieldset]:border-t [&_fieldset]:border-solid [&_fieldset]:border-current [&_fieldset]:py-2.5 [&_label]:mr-3 [&_label]:my-1 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1 [&_label:has(:disabled)]:opacity-60 [&_small]:block [&_small]:max-w-[200px] [&_small]:text-2xs [&_input]:accent-bridgecode-ink">
       <fieldset>
@@ -116,7 +114,7 @@ export function ChoicePicker({
           <T>Edition</T>
         </legend>
         {(["fusion", "claude", "codex"] as const).map((edition) => {
-          const reason = rootUnavailable(providers, edition);
+          const reason = rootUnavailable(m, providers, edition);
           return (
             <label key={edition}>
               <input
@@ -129,9 +127,9 @@ export function ChoicePicker({
               {edition === "fusion" ? (
                 <T>Fusion</T>
               ) : edition === "claude" ? (
-                gt("Claude only")
+                gt`Claude only`
               ) : (
-                gt("Codex only")
+                gt`Codex only`
               )}
               {reason !== null && <small>{reason}</small>}
             </label>
@@ -143,7 +141,7 @@ export function ChoicePicker({
           <T>cheapGPT</T>
         </legend>
         {(["off", "cheap", "cheap-100"] as const).map((option) => {
-          const reason = option === "off" ? null : unavailable(providers, value.edition, option);
+          const reason = option === "off" ? null : unavailable(m, providers, value.edition, option);
           return (
             <label key={option}>
               <input
@@ -153,7 +151,7 @@ export function ChoicePicker({
                 disabled={!!reason}
                 onChange={() => onChange({ ...value, cheap: option })}
               />
-              {option === "off" ? gt("off") : option}
+              {option === "off" ? gt`off` : option}
               {reason && <small>{reason}</small>}
             </label>
           );
@@ -164,7 +162,7 @@ export function ChoicePicker({
           <T>council (cLoop)</T>
         </legend>
         {(["off", "town", "high"] as const).map((option) => {
-          const reason = option === "off" ? null : unavailable(providers, value.edition, option);
+          const reason = option === "off" ? null : unavailable(m, providers, value.edition, option);
           return (
             <label key={option}>
               <input
@@ -237,14 +235,15 @@ export function BridgecodeSetup({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const files = [
     ...(notice.gitContext === "none"
-      ? [gt(".git/ (a local repository: your files as its first commit)"), ".gitignore"]
+      ? [gt`.git/ (a local repository: your files as its first commit)`, ".gitignore"]
       : []),
     "CLAUDE.md",
     ".bridgecode/engine/",
-    gt("bridgecode/ (specialists)"),
-    gt("agentic/ (rubric, spec, architecture)"),
+    gt`bridgecode/ (specialists)`,
+    gt`agentic/ (rubric, spec, architecture)`,
     "README_HUMAN.txt",
   ];
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? [];
@@ -275,7 +274,7 @@ export function BridgecodeSetup({
       },
     });
     if (result._tag === "Failure") {
-      setMessage(gt("Could not change the choice. Open Settings > Engine."));
+      setMessage(gt`Could not change the choice. Open Settings > Engine.`);
       setPhase("failed");
     } else if (result.value.state === "ready") {
       try {
@@ -285,7 +284,7 @@ export function BridgecodeSetup({
           result.value.continuations ?? [],
         );
       } catch {
-        setMessage(gt("The change finished, but a new session could not be started."));
+        setMessage(gt`The change finished, but a new session could not be started.`);
         setPhase("failed");
         return;
       }
@@ -319,8 +318,8 @@ export function BridgecodeSetup({
           },
         }).then((result) => {
           if (result._tag === "Success" && result.value.state === "ready") {
-            const fallback = unavailable(providers, "fusion", "cheap")
-              ? unavailable(providers, "fusion", "cheap-100")
+            const fallback = unavailable(m, providers, "fusion", "cheap")
+              ? unavailable(m, providers, "fusion", "cheap-100")
                 ? "off"
                 : "cheap-100"
               : "cheap";
@@ -331,7 +330,7 @@ export function BridgecodeSetup({
             setMessage(
               result._tag === "Success"
                 ? result.value.notice
-                : gt("Installation failed. Try repairing this folder."),
+                : gt`Installation failed. Try repairing this folder.`,
             );
             setPhase("failed");
           }
@@ -339,7 +338,7 @@ export function BridgecodeSetup({
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [phase, environmentId, notice.projectRoot, providers, gt]);
+  }, [phase, environmentId, notice.projectRoot, providers, gt, m]);
   const [pending, setPending] = useState<"repair" | "leave" | null>(null);
   const repair = async () => {
     setPending("repair");
@@ -354,7 +353,7 @@ export function BridgecodeSetup({
     setPending(null);
     const reason =
       result._tag === "Failure" ? String(Cause.squash(result.cause)) : result.value.notice;
-    setMessage(`${gt("Repair could not finish:")} ${reason}`);
+    setMessage(`${gt`Repair could not finish:`} ${reason}`);
   };
   const cancel = () => {
     running.current = true;
@@ -367,7 +366,7 @@ export function BridgecodeSetup({
       if (result._tag === "Success") onClose();
       else {
         setPending(null);
-        setMessage(gt("Could not save your choice. Try again."));
+        setMessage(gt`Could not save your choice. Try again.`);
         setPhase("failed");
       }
     });
@@ -382,15 +381,15 @@ export function BridgecodeSetup({
         className="max-h-[90vh] w-full max-w-[620px] overflow-auto rounded-sm [border-width:var(--bridgecode-border)] border-current bg-bridgecode-paper font-bridgecode-sans text-bridgecode-ink dark:bg-bridgecode-ink dark:text-bridgecode-paper motion-reduce:[&_*]:transition-none motion-reduce:[&_*]:animate-none"
       >
         <header className="flex items-center gap-3 bg-bridgecode-ink px-5 py-3.5 font-semibold text-bridgecode-paper dark:bg-bridgecode-paper dark:text-bridgecode-ink">
-          <BridgecodeMark width={32} height={32} aria-hidden="true" /> <T>Bridgecode</T>
+          <BridgecodeMark width={32} height={32} aria-hidden="true" /> Bridgecode
         </header>
         <div className="p-5 [&_h2]:text-xl [&_h2]:font-semibold [&_p]:my-3 [&_button]:min-h-[44px] [&_button]:rounded-sm [&_button]:[border-width:var(--bridgecode-border)] [&_button]:border-current [&_button]:px-4 [&_button]:py-2.5">
           {(phase === "countdown" || phase === "cancelling" || phase === "installing") && (
             <>
               <h2 id="bc-title">
                 {phase === "installing"
-                  ? gt("Installing Bridgecode in {folder}", { folder })
-                  : gt("In {seconds} s, Bridgecode installs in {folder}", { seconds, folder })}
+                  ? gt`Installing Bridgecode in ${{ folder }}`
+                  : gt`In ${{ seconds }} s, Bridgecode installs in ${{ folder }}`}
               </h2>
               {notice.gitContext === "none" && (
                 <p>
@@ -423,8 +422,8 @@ export function BridgecodeSetup({
               ) : (
                 <p role="status">
                   {phase === "cancelling"
-                    ? gt("Cancelling…")
-                    : gt("Installing and checking the engine…")}
+                    ? gt`Cancelling…`
+                    : gt`Installing and checking the engine…`}
                 </p>
               )}
             </>
@@ -464,7 +463,7 @@ export function BridgecodeSetup({
                 <button
                   className="bg-bridgecode-ink text-bridgecode-paper dark:bg-bridgecode-paper dark:text-bridgecode-ink"
                   disabled={
-                    choiceUnavailable(providers, choice) !== null ||
+                    choiceUnavailable(m, providers, choice) !== null ||
                     (phase === "held" && tasks.some((task) => !fates[task.slug]))
                   }
                   onClick={() =>
@@ -477,7 +476,7 @@ export function BridgecodeSetup({
                         : void apply()
                   }
                 >
-                  {phase === "held" ? gt("Confirm change") : gt("Continue")}
+                  {phase === "held" ? gt`Confirm change` : gt`Continue`}
                 </button>
               )}
               {phase === "held" && (
@@ -487,7 +486,7 @@ export function BridgecodeSetup({
               )}
               {phase === "choice" && (
                 <button
-                  disabled={choiceUnavailable(providers, choice) !== null}
+                  disabled={choiceUnavailable(m, providers, choice) !== null}
                   onClick={() =>
                     choice.edition === "fusion" &&
                     choice.cheap === "cheap" &&
@@ -503,7 +502,7 @@ export function BridgecodeSetup({
           )}
           {phase === "failed" && (
             <>
-              <h2 id="bc-title">{gt("Bridgecode could not finish in {folder}", { folder })}</h2>
+              <h2 id="bc-title">{gt`Bridgecode could not finish in ${{ folder }}`}</h2>
               <code className="font-bridgecode-mono [overflow-wrap:anywhere]">
                 {notice.projectRoot}
               </code>

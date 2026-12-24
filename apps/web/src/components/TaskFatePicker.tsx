@@ -1,5 +1,5 @@
 ﻿import { useId } from "react";
-import { T } from "gt-react";
+import { T, msg, useMessages } from "gt-react";
 
 export type HeldTask = { readonly slug: string; readonly goal: string; readonly state: string };
 export type Fate = "now" | "later" | "not-needed";
@@ -14,6 +14,7 @@ export function TaskFatePicker({
   readonly onChange: (fates: Fates) => void;
 }) {
   const id = useId();
+  const m = useMessages();
   return (
     <div>
       <p>
@@ -28,9 +29,9 @@ export function TaskFatePicker({
           </p>
           {(
             [
-              ["now", "Continue now in a new session"],
-              ["later", "Archive and add to Backlog"],
-              ["not-needed", "Delete task"],
+              ["now", msg`Continue now in a new session`],
+              ["later", msg`Archive and add to Backlog`],
+              ["not-needed", msg`Delete task`],
             ] as const
           ).map(([value, label]) => (
             <label key={value} className="mr-3 inline-flex items-center gap-1">
@@ -40,7 +41,7 @@ export function TaskFatePicker({
                 checked={fates[task.slug] === value}
                 onChange={() => onChange({ ...fates, [task.slug]: value })}
               />
-              <T>{label}</T>
+              {m(label)}
             </label>
           ))}
         </fieldset>

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures exercise the real variant app build and CLI.
+// oxlint-disable effecttsgo/node-builtin-import -- fixtures exercise the real variant app build and CLI.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fixture is a real Git repository, engine processes and files on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- the fixture is a real Git repository, engine processes and files on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { ThreadId } from "@t3tools/contracts";
 import { buildAppPackageSync } from "./appPackage.ts";
 import * as Spine from "./BridgecodeSpine.ts";
-import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapter.ts";
 
 // G13.C1: a Codex root in a Codex-only project works the method as a Claude root does: its own agent
 // tools off, the engine's status line in every turn, and the user's answers read from signed replies.
@@ -62,6 +62,8 @@ it.effect(
       );
       // The thread configuration: Codex's own agent tools are off, so every role goes through the app.
       const { config } = CodexAdapterV2.codexThreadRuntimeParams({
+        backgroundCompaction: false,
+        lateBackgroundCompaction: false,
         threadId,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: root },

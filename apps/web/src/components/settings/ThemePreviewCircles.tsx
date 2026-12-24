@@ -1,5 +1,4 @@
-import { msg, useGT } from "gt-react";
-import { m } from "../../i18n/messages";
+import { useGT } from "gt-react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
@@ -60,7 +59,7 @@ const STANDARD_THEME_PREVIEW_COLORS: Record<
 export const STANDARD_THEME_CARDS: ReadonlyArray<ThemeCardDefinition> = [
   {
     id: "default",
-    label: m(msg("Bridgecode")),
+    label: "Bridgecode",
     previews: (["light", "dark"] as const).map((mode) => ({
       mode,
       colors: STANDARD_THEME_PREVIEW_COLORS[mode],
@@ -174,8 +173,8 @@ export function ThemePreviewCircles({
               <button
                 aria-label={
                   mode === "light"
-                    ? gt("Use {label} light mode", { label })
-                    : gt("Use {label} dark mode", { label })
+                    ? gt`Use ${{ label }} light mode`
+                    : gt`Use ${{ label }} dark mode`
                 }
                 aria-pressed={isPicked}
                 className={cn(
@@ -210,7 +209,7 @@ export function ThemePreviewCircles({
                 ) : null}
               </button>
             }
-            label={mode === "light" ? gt("Use for light mode only") : gt("Use for dark mode only")}
+            label={mode === "light" ? gt`Use for light mode only` : gt`Use for dark mode only`}
           />
         );
       })}

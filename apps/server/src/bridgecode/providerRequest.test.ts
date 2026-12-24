@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- the fixtures are real files and processes on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -11,8 +11,8 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Spine from "./BridgecodeSpine.ts";
 import * as AppPackage from "./appPackage.ts";
-import * as Claude from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
-import * as Codex from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as Claude from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import * as Codex from "../orchestration-v2/Adapters/CodexAdapter.ts";
 
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 const settings = decodeClaudeSettings({});
@@ -84,6 +84,8 @@ it.effect("G3.C5 profile rows reach adapter request parameters", () =>
             cwd: dir,
           };
           const start = Codex.codexThreadRuntimeParams({
+            backgroundCompaction: false,
+            lateBackgroundCompaction: false,
             threadId: null,
             mcpSession: undefined,
             modelSelection: selection,
@@ -402,6 +404,8 @@ it.effect("G3.C5 dispatch sends the engine-chosen row and overrides to each prov
               cwd: input.worktree,
             };
             const start = Codex.codexThreadRuntimeParams({
+              backgroundCompaction: false,
+              lateBackgroundCompaction: false,
               threadId: null,
               mcpSession: undefined,
               modelSelection,

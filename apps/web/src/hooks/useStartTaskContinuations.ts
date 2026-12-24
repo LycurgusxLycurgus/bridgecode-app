@@ -79,7 +79,7 @@ export function useStartTaskContinuations() {
         },
       });
       if (result._tag === "Failure") throw new Error(`Could not start ${continuation.slug}.`);
-      first ??= threadId;
+      if (!first) first = threadId;
     }
     if (first)
       void navigate({

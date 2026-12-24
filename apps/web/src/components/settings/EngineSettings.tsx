@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -59,6 +59,7 @@ function EngineProject({
   readonly title: string;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const atom = serverEnvironment.engineReport({ environmentId, input: { projectRoot } });
   const result = useAtomValue(atom);
   const report = AsyncResult.getOrElse(result, () => null);
@@ -125,7 +126,7 @@ function EngineProject({
                   ...(selected ? { fates: selected } : {}),
                 },
               });
-    if (response._tag === "Failure") setMessage(gt("The operation failed. Try again."));
+    if (response._tag === "Failure") setMessage(gt`The operation failed. Try again.`);
     else {
       setMessage(response.value.notice);
       if (response.value.state === "update-held" && action !== "install") {
@@ -136,7 +137,7 @@ function EngineProject({
         try {
           await startContinuations(environmentId, projectRoot, response.value.continuations ?? []);
         } catch {
-          setMessage(gt("The change finished, but a new session could not be started."));
+          setMessage(gt`The change finished, but a new session could not be started.`);
         }
       }
     }
@@ -168,7 +169,7 @@ function EngineProject({
           {!held && <ChoicePicker value={choice} onChange={setChoice} providers={providers} />}
           <div className="flex flex-wrap">
             <button
-              disabled={!!pending || !!held || choiceUnavailable(providers, choice) !== null}
+              disabled={!!pending || !!held || choiceUnavailable(m, providers, choice) !== null}
               onClick={() => void run("install")}
             >
               <T>Install</T>
@@ -180,7 +181,7 @@ function EngineProject({
               <T>Update</T>
             </button>
             <button
-              disabled={!!pending || !!held || choiceUnavailable(providers, choice) !== null}
+              disabled={!!pending || !!held || choiceUnavailable(m, providers, choice) !== null}
               onClick={() => void run("change")}
             >
               <T>Apply choice</T>
@@ -232,7 +233,7 @@ export function EngineReportView({
       <dt>
         <T>Installed version</T>
       </dt>
-      <dd>{report.installedVersion ?? gt("Not installed")}</dd>
+      <dd>{report.installedVersion ?? gt`Not installed`}</dd>
       <dt>
         <T>Bundled version</T>
       </dt>
@@ -250,7 +251,7 @@ export function EngineReportView({
       <dt>
         <T>Extensions and profiles</T>
       </dt>
-      <dd>{report.extensions.join(", ") || gt("None")}</dd>
+      <dd>{report.extensions.join(", ") || gt`None`}</dd>
       <dt>
         <T>Roles and overrides</T>
       </dt>
@@ -267,7 +268,7 @@ export function EngineReportView({
         <T>Tasks</T>
       </dt>
       <dd>
-        <pre>{report.tasks || gt("None")}</pre>
+        <pre>{report.tasks || gt`None`}</pre>
       </dd>
     </dl>
   );

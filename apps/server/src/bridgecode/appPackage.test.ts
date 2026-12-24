@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the pinned suite runs in an isolated package copy.
+// oxlint-disable effecttsgo/node-builtin-import -- the pinned suite runs in an isolated package copy.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
