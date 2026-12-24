@@ -11,22 +11,6 @@
   initial-value: 0px;
 }
 
-@theme {
-  --color-bridgecode-paper: #fbfbf9;
-  --color-bridgecode-ink: #111;
-  --color-bridgecode-preview: #efefeb;
-  --color-bridgecode-preview-dark: #292929;
-  --font-bridgecode-sans: "IBM Plex Sans", sans-serif;
-  --font-bridgecode-mono: "IBM Plex Mono", monospace;
-}
-
-:root {
-  --bridgecode-border: 1.5px;
-  --bridgecode-preview-rule: 3px;
-  --bridgecode-preview-size: 13px;
-  --bridgecode-preview-leading: 1.8;
-}
-
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -1405,7 +1389,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   @variant dark {
     --background: #000;
-    --foreground: #f1f3f7;
+    --foreground: var(--color-neutral-100);
     --card: #000;
     --card-foreground: var(--foreground);
     --accent: #191a1d;

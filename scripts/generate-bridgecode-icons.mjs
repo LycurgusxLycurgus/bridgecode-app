@@ -25,17 +25,29 @@ const chunk = (type, data) => {
   sum.writeUInt32BE(crc(Buffer.concat([name, data])));
   return Buffer.concat([length, name, data, sum]);
 };
+/** How much of the plate's width the mark takes; the rest is its margin. */
+const SHARE = Number(process.env.BRIDGECODE_ICON_SHARE ?? 0.66);
+const left = Math.min(...rects.map(([x]) => x)),
+  right = Math.max(...rects.map(([x, , w]) => x + w)),
+  top = Math.min(...rects.map(([, y]) => y)),
+  bottom = Math.max(...rects.map(([, y, , h]) => y + h));
+/** The mark centred on a plate, every edge on a whole pixel and both sides mirrored. */
+function placed(size) {
+  const unit = (SHARE * size) / (right - left);
+  const middle = (left + right) / 2;
+  const x = (v) => size / 2 + Math.sign(v - middle) * Math.round(Math.abs(v - middle) * unit);
+  const start = Math.round((size - Math.round((bottom - top) * unit)) / 2);
+  const y = (v) => start + Math.round((v - top) * unit);
+  return rects.map(([rx, ry, w, h]) => [x(rx), y(ry), x(rx + w), y(ry + h)]);
+}
 function png(size) {
+  const ink = placed(size);
   const rows = Buffer.alloc((size * 4 + 1) * size);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const gx = Math.floor((x * 16) / size),
-        gy = Math.floor((y * 16) / size);
-      const ink = rects.some(
-        ([rx, ry, w, h]) => gx >= rx && gx < rx + w && gy >= ry && gy < ry + h,
-      );
+      const inked = ink.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1);
       const offset = y * (size * 4 + 1) + 1 + x * 4;
-      rows.set(ink ? [251, 251, 249, 255] : [17, 17, 17, 255], offset); // white mark on a black plate
+      rows.set(inked ? [251, 251, 249, 255] : [17, 17, 17, 255], offset); // white mark on a black plate
     }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size);
@@ -50,7 +62,7 @@ function png(size) {
   ]);
 }
 function ico() {
-  const sizes = [16, 32, 48, 64, 128, 256],
+  const sizes = [16, 24, 32, 48, 64, 128, 256],
     images = sizes.map((size) => png(size));
   const header = Buffer.alloc(6 + sizes.length * 16);
   header.writeUInt16LE(1, 2);

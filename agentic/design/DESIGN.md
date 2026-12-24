@@ -1,0 +1,41 @@
+# Bridgecode app: design guide
+
+Read this before changing anything people see in the app, and update it once a change is built and seen running. It covers the mark, the whites, the setup popup and Settings > Engine.
+
+## Who it is for
+
+People who direct coding agents for hours at a time, in a dense, dark-first Windows desktop app. What Bridgecode adds should look like part of the app around it.
+
+## The mark
+
+The Π span: an arch, a wider deck and two pillars, drawn from whole pixels. `apps/web/src/bridgecodeMark.ts` holds its shape and `BridgecodeMark` draws it in the current text colour.
+
+- **The gray mark means "this is Bridgecode itself".** The owner approved it at start-up and beside Bridgecode's own activity in a thread, and asked for it wherever Bridgecode speaks or has a place of its own. Use it instead of a generic icon, in the same gray as the icons and text around it. In a menu it brightens when selected, like its neighbours.
+- **The bright mark is only for the app's name**, in the title bar. It has 85% opacity there, because a solid shape looks brighter than thin letters of the same colour, and it is centred on the word.
+- **At start-up** it stands alone at 40% opacity, with no plate.
+- **As the app's icon** it is white on a black plate, takes 66% of the width and is centred, with every edge on a whole pixel. `node scripts/generate-bridgecode-icons.mjs` writes every icon file, including 24 px for the Windows taskbar.
+
+## Colour
+
+- One white in the dark theme: `neutral-100` (`#f5f5f5`), for the sidebar, the app's name and thread titles.
+- `#fbfbf9` belongs to the icon files and the start-up mark.
+
+## Bridgecode's own screens
+
+They use the app's own parts (`apps/web/src/components/ui`), font and theme colours. Bridgecode adds the gray mark and its words, never a second look.
+
+- **The setup popup asks one thing per step**: install, edition, Cheap, council. Cheap and the council start off. It keeps one size from the countdown to the end, so nothing moves under the pointer. Each option says in one line what it changes.
+- **Buttons sit at the right**, the main one last, with a gap between them. Only "Skip the rest" is at the left.
+- **Settings > Engine is a settings page like the others**: the project menu at the top, one row per choice, its control at the right.
+- **One main action at a time.** Install shows where nothing is installed, Apply once a choice changed, Update when the app brings another version. Repair stays beside the engine's health.
+- **Never show raw data.** Say what it means; put the engine's own notes behind Details.
+
+## Seeing a change without an installer
+
+`node scripts/dev-runner.ts dev --home-dir <empty folder> --no-seed` runs the app from source with its own data. Its header is blue; the released app's is black. Look at both themes. Add `--auto-bootstrap-project-from-cwd=false`, and set `BRIDGECODE_PACKAGE_ROOT` to the full path of `apps/desktop/resources/bridgecode`, to install the engine for real in a throwaway project.
+
+## Seen running
+
+2026-12-23, from source: every popup step, in dark, and in light from the packaged app; Settings > Engine for all projects and for one, in dark, and for one in light; a choice applied for real.
+
+2026-12-23, from source: Settings with Engine at rest and selected, dark and light; the title bar, dark and light; the icon at 16 to 128 px. The new icon on an installed app's desktop and taskbar has not been seen yet.

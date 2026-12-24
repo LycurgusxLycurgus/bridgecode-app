@@ -2338,7 +2338,7 @@ export const makeInstaller = (input: {
     return {
       open: ({ projectRoot, autoInstall }) =>
         locked(projectRoot, (root) => check(root, autoInstall)),
-      install: ({ projectRoot, edition = "fusion", extensions = ["cheapgpt:cheap"] }) =>
+      install: ({ projectRoot, edition = "fusion", extensions = [] }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
             if (installedVersion(root) === APP_PACKAGE_VERSION) return yield* doctor(root);
@@ -2373,7 +2373,7 @@ export const makeInstaller = (input: {
             if (kept._tag === "Failure")
               return failure(`Could not keep your edited files: ${kept.failure}`);
             const metadata = choiceMetadata(root);
-            const extensions = metadata?.extensions?.map((entry) => entry.id) ?? ["cheapgpt:cheap"];
+            const extensions = metadata?.extensions?.map((entry) => entry.id) ?? [];
             const repaired = yield* run(root, [
               "install",
               "--edition",
@@ -2500,7 +2500,7 @@ export const makeInstaller = (input: {
           tasks: tasks?.stdout ?? "",
         };
       }),
-      changeChoice: ({ projectRoot, edition = "fusion", extensions = ["cheapgpt:cheap"], fates }) =>
+      changeChoice: ({ projectRoot, edition = "fusion", extensions = [], fates }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
             const metadata = choiceMetadata(root);

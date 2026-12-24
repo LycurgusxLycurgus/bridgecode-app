@@ -4865,6 +4865,16 @@ const layerWsRpc = (
                 stateDir: config.stateDir,
                 projectRoot: project.value.workspaceRoot,
               });
+              // Replaces the folder's kept notice, which a reloaded window would open again.
+              yield* lifecycleEvents.publish({
+                version: 1,
+                type: "bridgecodeInstallNotice",
+                payload: {
+                  projectRoot: project.value.workspaceRoot,
+                  state: "declined",
+                  notice: "Left as it is.",
+                },
+              });
             },
           ),
           [WS_METHODS.projectsEngineReport]: Effect.fn("ws.projectsEngineReport")(

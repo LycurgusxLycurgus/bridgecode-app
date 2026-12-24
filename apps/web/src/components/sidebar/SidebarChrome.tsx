@@ -189,8 +189,8 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark() {
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-hidden="true" className="size-4 shrink-0" />
+    <span className="inline-flex min-w-0 items-center gap-1 text-sm font-medium tracking-tight">
+      <T3Wordmark aria-hidden="true" className="size-4 shrink-0 opacity-85" />
       <span>Bridgecode</span>
     </span>
   );
