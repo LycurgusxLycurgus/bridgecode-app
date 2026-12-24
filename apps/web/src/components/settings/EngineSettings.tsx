@@ -62,7 +62,7 @@ const ROLES = [
 ] as const;
 const PART_TITLES = {
   edition: msg`Edition`,
-  cheap: msg`cheapGPT`,
+  cheap: msg`Cheap`,
   council: msg`Council (cLoop)`,
 } as const;
 const PART_DESCRIPTIONS = {
@@ -607,7 +607,7 @@ export function EngineReportView({
       {Object.keys(report.roles).length > 0 ? (
         <SettingsSection
           title={gt`Models by role`}
-          description={gt`Set by the edition, cheapGPT and the council.`}
+          description={gt`Set by the edition, Cheap and the council.`}
         >
           {Object.entries(report.roles).map(([role, value]) => {
             const rows = (Array.isArray(value) ? value : [value]) as readonly RoleRow[];

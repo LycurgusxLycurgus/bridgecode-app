@@ -24,7 +24,7 @@ The Π span: an arch, a wider deck and two pillars, drawn from whole pixels. `ap
 
 They use the app's own parts (`apps/web/src/components/ui`), font and theme colours. Bridgecode adds the gray mark and its words, never a second look.
 
-- **The setup popup asks one thing per step**: install, edition, cheapGPT, council. It keeps one size from the countdown to the end, so nothing moves under the pointer. Each option says in one line what it changes.
+- **The setup popup asks one thing per step**: install, edition, Cheap, council. Cheap and the council start off. It keeps one size from the countdown to the end, so nothing moves under the pointer. Each option says in one line what it changes.
 - **Buttons sit at the right**, the main one last, with a gap between them. Only "Skip the rest" is at the left.
 - **Settings > Engine is a settings page like the others**: the project menu at the top, one row per choice, its control at the right.
 - **One main action at a time.** Install shows where nothing is installed, Apply once a choice changed, Update when the app brings another version. Repair stays beside the engine's health.

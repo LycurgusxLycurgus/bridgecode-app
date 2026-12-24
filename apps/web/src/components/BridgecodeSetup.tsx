@@ -28,7 +28,7 @@ export type Choice = {
   cheap: "off" | "cheap" | "cheap-100";
   council: "off" | "town" | "high";
 };
-export const defaultChoice: Choice = { edition: "fusion", cheap: "cheap", council: "off" };
+export const defaultChoice: Choice = { edition: "fusion", cheap: "off", council: "off" };
 export const extensionsOf = (c: Choice) => [
   ...(c.cheap === "off" ? [] : [`cheapgpt:${c.cheap}`]),
   ...(c.council === "off" ? [] : [`cloop:${c.council}`]),
@@ -302,8 +302,6 @@ export function BridgecodeSetup({
   const [step, setStep] = useState(0);
   const body = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<Choice>(defaultChoice);
-  // Set only where the preselection falls back: the reason belongs to that event, not to the current choice.
-  const [fellBack, setFellBack] = useState(false);
   const [message, setMessage] = useState(notice.state === "offer" ? "" : notice.notice);
   const start = useRef(0);
   const running = useRef(false);
@@ -363,18 +361,11 @@ export function BridgecodeSetup({
           environmentId,
           input: {
             projectRoot: notice.projectRoot,
-            edition: "fusion",
-            extensions: ["cheapgpt:cheap"],
+            edition: defaultChoice.edition,
+            extensions: extensionsOf(defaultChoice),
           },
         }).then((result) => {
           if (result._tag === "Success" && result.value.state === "ready") {
-            const fallback = unavailable(m, providers, "fusion", "cheap")
-              ? unavailable(m, providers, "fusion", "cheap-100")
-                ? "off"
-                : "cheap-100"
-              : "cheap";
-            setChoice({ ...defaultChoice, cheap: fallback });
-            setFellBack(fallback !== "cheap");
             setPhase("choice");
           } else {
             setMessage(
@@ -388,7 +379,7 @@ export function BridgecodeSetup({
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [phase, environmentId, notice.projectRoot, providers, gt, m]);
+  }, [phase, environmentId, notice.projectRoot, gt]);
   const [pending, setPending] = useState<"repair" | "leave" | null>(null);
   const repair = async () => {
     setPending("repair");
@@ -423,8 +414,7 @@ export function BridgecodeSetup({
   };
   const folder = notice.projectRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? notice.projectRoot;
   const part = CHOICE_PARTS[step] ?? "edition";
-  const isDefault =
-    choice.edition === "fusion" && choice.cheap === "cheap" && choice.council === "off";
+  const isDefault = CHOICE_PARTS.every((name) => choice[name] === defaultChoice[name]);
   const blocked = choiceUnavailable(m, providers, choice) !== null;
   const partBlocked =
     choiceOptions(m, providers, choice, part).find((option) => option.value === choice[part])
@@ -495,14 +485,7 @@ export function BridgecodeSetup({
               part === "edition" ? (
                 <T>Bridgecode is installed. The lead talks to you and directs the other roles.</T>
               ) : part === "cheap" ? (
-                fellBack ? (
-                  <T>
-                    cheapGPT cheap is unavailable for the signed-in providers; a runnable fallback
-                    is selected.
-                  </T>
-                ) : (
-                  <T>cheapGPT gives the building to models that cost less.</T>
-                )
+                <T>Cheap gives the building to models that cost less.</T>
               ) : (
                 <T>cLoop asks for a second opinion on plans and reviews.</T>
               ),
@@ -618,7 +601,7 @@ export function BridgecodeSetup({
               {view.description}
             </DialogDescription>
             <WizardSteps
-              steps={[gt`Install`, gt`Edition`, "cheapGPT", gt`Council`]}
+              steps={[gt`Install`, gt`Edition`, gt`Cheap`, gt`Council`]}
               currentStep={currentStep}
             />
           </DialogHeader>

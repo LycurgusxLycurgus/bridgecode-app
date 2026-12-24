@@ -227,7 +227,7 @@ const sharedInstaller = Effect.gen(function* () {
 const installed = Effect.fn("test.installed")(function* (name: string) {
   const { installer } = yield* sharedInstaller;
   const p = makeProject(name);
-  const opened = yield* installer.install({ projectRoot: p.root });
+  const opened = yield* installer.install({ projectRoot: p.root, extensions: ["cheapgpt:cheap"] });
   assert.strictEqual(opened.state, "ready", opened.notice);
   p.write("agentic/rubric.md", EMPTY_RUBRIC);
   p.commit("install");

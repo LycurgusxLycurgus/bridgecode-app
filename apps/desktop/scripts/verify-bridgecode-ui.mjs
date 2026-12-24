@@ -630,8 +630,8 @@ const popup = async () => {
         .click(),
     );
   const state = await readStep("edition");
-  await next("empty: Continue to cheapGPT");
-  await shot("empty-cheapgpt");
+  await next("empty: Continue to Cheap");
+  await shot("empty-cheap");
   state.push(...(await readStep("cheap")));
   await next("empty: Continue to the council");
   walk.choice = state;
@@ -640,8 +640,8 @@ const popup = async () => {
   check(
     "G9.C3",
     // This machine's accounts run every row, so every edition is offered and none is disabled.
-    picked("edition") === "Fusion" && picked("cheap") === "cheap" && codexOnly?.disabled === false,
-    `preselected ${picked("edition")} with cheapGPT ${picked("cheap")}; Codex only ${codexOnly ? (codexOnly.disabled ? "disabled" : "offered") : "missing"}`,
+    picked("edition") === "Fusion" && picked("cheap") === "Off" && codexOnly?.disabled === false,
+    `preselected ${picked("edition")} with Cheap ${picked("cheap")}; Codex only ${codexOnly ? (codexOnly.disabled ? "disabled" : "offered") : "missing"}`,
   );
   await shot("empty-council");
   const canContinue = await dialog()
@@ -677,7 +677,7 @@ const popup = async () => {
   const extensions = (installation.extensions ?? []).map((e) => e.id ?? e).sort();
   check(
     "G9.C3",
-    ["exp", "fusion"].includes(installation.edition) && extensions.join(",") === "cheapgpt-cheap",
+    ["exp", "fusion"].includes(installation.edition) && extensions.length === 0,
     `the engine holds edition ${installation.edition} with ${extensions.join(", ") || "no extension"}`,
   );
   check(
@@ -695,9 +695,9 @@ const popup = async () => {
   await addFolder("changed", changed);
   await waitText(/Choose who leads/u, 120_000);
   await app.page.waitForTimeout(800);
-  await next("changed: Continue to cheapGPT");
-  await act("changed: cheapGPT off", () =>
-    dialog().getByRole("radio", { name: "Off", exact: true }).click(),
+  await next("changed: Continue to Cheap");
+  await act("changed: Cheap on", () =>
+    dialog().getByRole("radio", { name: "cheap", exact: true }).click(),
   );
   await shot("changed-choice");
   await next("changed: Continue to the council");
@@ -716,11 +716,12 @@ const popup = async () => {
   const changedInstall = JSON.parse(
     NodeFS.readFileSync(NodePath.join(changed, ".bridgecode", "installation.json"), "utf8"),
   );
+  const changedExtensions = (changedInstall.extensions ?? []).map((e) => e.id ?? e);
   check(
     "G9.C3",
     ["exp", "fusion"].includes(changedInstall.edition) &&
-      (changedInstall.extensions ?? []).length === 0,
-    `a changed choice leaves edition ${changedInstall.edition} with ${(changedInstall.extensions ?? []).length} extensions`,
+      changedExtensions.join(",") === "cheapgpt-cheap",
+    `a changed choice leaves edition ${changedInstall.edition} with ${changedExtensions.join(", ") || "no extension"}`,
   );
   const slow = walk.timings.filter((t) => t.flow && (t.ms === null || t.ms > 100));
   check(

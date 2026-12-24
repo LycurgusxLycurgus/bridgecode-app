@@ -178,7 +178,8 @@ describe("Bridgecode setup", () => {
       expect(document.body.textContent).toContain("Add a council?");
       expect(state.calls).toEqual(["install"]);
       await press("Continue");
-      expect(state.calls).toEqual(["install", "change"]);
+      // The default is what the install already wrote, so nothing is applied again.
+      expect(state.calls).toEqual(["install"]);
       expect(document.body.textContent).toContain("Bridgecoded.");
       expect(document.body.textContent).toContain("CLAUDE.md is in place");
     } finally {
@@ -334,66 +335,6 @@ describe("Bridgecode setup", () => {
     expect(state.calls).toEqual(["install", "repair"]);
     state.reason = "Doctor failed";
   });
-  it("G9.C3 preselects cheap-100 when cheap is not advertised", async () => {
-    using _timers = fakeTimers();
-    state.calls = [];
-    state.outcome = "ready";
-    // The live providers' shapes: Claude names its effort option "effort", Codex "reasoningEffort".
-    const model = (slug: string, name: string, optionId: string, ...efforts: string[]) => ({
-      slug,
-      name,
-      capabilities: {
-        optionDescriptors: [
-          { id: optionId, type: "select", options: efforts.map((id) => ({ id })) },
-        ],
-      },
-    });
-    state.providers = [
-      {
-        driver: "claudeAgent",
-        enabled: true,
-        auth: { status: "authenticated" },
-        models: [
-          {
-            ...model("claude-opus-5-5", "Claude Opus 5.5", "effort", "medium"),
-            aliases: ["opus-5.5"],
-          },
-          {
-            ...model("claude-sonnet-5-5", "Claude Sonnet 5.5", "effort", "medium"),
-            aliases: ["sonnet-5.5"],
-          },
-          {
-            ...model("claude-fable-5-1", "Claude Fable 5.1", "effort", "xhigh"),
-            aliases: ["fable-5.1"],
-          },
-        ],
-      },
-      {
-        driver: "codex",
-        enabled: true,
-        auth: { status: "authenticated" },
-        models: [
-          model("gpt-6.1-terra", "GPT-6.1 Terra", "reasoningEffort", "max"),
-          model("gpt-6-luna", "GPT-6-Luna", "reasoningEffort", "max"),
-        ],
-      },
-    ];
-    await using _screen = await render(
-      <BridgecodeSetup
-        environmentId={environmentId}
-        notice={{ projectRoot: "C:\\fallback", state: "offer", notice: "" }}
-        onClose={() => {}}
-      />,
-      { router: false },
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5100);
-    });
-    await press("Continue");
-    expect(option("cheap-100")?.getAttribute("aria-checked")).toBe("true");
-    expect(document.body.textContent).toContain("runnable fallback is selected");
-    expect(document.body.textContent).toContain("gpt-6.1-terra at medium");
-  });
   it("names an open task, waits for confirmation, then focuses the composer on Accept", async () => {
     using _timers = fakeTimers();
     state.calls = [];
@@ -441,6 +382,9 @@ describe("Bridgecode setup", () => {
         button?.click();
       });
     };
+    await act(async () => {
+      option("Claude only")?.click();
+    });
     await press("Continue", 3);
     expect(document.body.textContent).toContain("example: FOCUSED DEFINE");
     expect(document.body.textContent).toContain("Finish the project");
@@ -483,9 +427,10 @@ describe("Bridgecode setup", () => {
     expect(document.activeElement?.getAttribute("data-composer-rich-text")).toBe("true");
     state.reason = "Doctor failed";
   });
-  it("G9.C3 turning a runnable cheapGPT off shows no fallback reason", async () => {
+  it("G9.C3 Cheap and the council start off, and only a picked one is applied", async () => {
     using _timers = fakeTimers();
     state.calls = [];
+    state.inputs = [];
     state.outcome = "ready";
     const model = (slug: string, name: string, optionId: string, ...efforts: string[]) => ({
       slug,
@@ -538,13 +483,16 @@ describe("Bridgecode setup", () => {
       await vi.advanceTimersByTimeAsync(5100);
     });
     await press("Continue");
-    expect(option("cheap")?.getAttribute("aria-checked")).toBe("true");
-    expect(document.body.textContent).not.toContain("runnable fallback is selected");
-    await act(async () => {
-      option("Off")?.click();
-    });
+    expect(document.body.textContent).toContain("Cheap gives the building");
     expect(option("Off")?.getAttribute("aria-checked")).toBe("true");
-    expect(document.body.textContent).not.toContain("runnable fallback is selected");
+    await act(async () => {
+      option("cheap")?.click();
+    });
+    await press("Continue");
+    expect(option("Off")?.getAttribute("aria-checked")).toBe("true");
+    await press("Continue");
+    expect(state.calls).toEqual(["install", "change"]);
+    expect(state.inputs).toMatchObject([{ extensions: [] }, { extensions: ["cheapgpt:cheap"] }]);
   });
   it("keeps one size from the countdown to the end", async () => {
     using _timers = fakeTimers();

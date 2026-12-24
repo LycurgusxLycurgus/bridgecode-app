@@ -224,7 +224,7 @@ describe("Settings Engine project reports", () => {
     const apply = page.getByRole("button", { name: "Apply", exact: true });
     await expect.element(page.getByRole("heading", { name: "Setup" })).toBeVisible();
     await expect.element(apply).not.toBeInTheDocument();
-    await userEvent.click(page.getByRole("combobox", { name: "cheapGPT" }));
+    await userEvent.click(page.getByRole("combobox", { name: "Cheap" }));
     await userEvent.click(page.getByRole("option", { name: /^Off/u }));
     await expect.element(apply).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
