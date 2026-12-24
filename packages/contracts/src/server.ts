@@ -1514,6 +1514,7 @@ export const ServerLifecycleStreamBridgecodeInstallNoticeEvent = Schema.Struct({
       "interrupted",
       "failed",
       "update-held",
+      "declined",
     ]),
     notice: Schema.String,
     next: Schema.optional(Schema.String),

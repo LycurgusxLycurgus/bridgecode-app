@@ -605,31 +605,45 @@ const popup = async () => {
     shown.length === 3 && zero,
     `countdown frames ${shown.join(", ")} and the install at 0`,
   );
-  const choice = await waitText(/Choose your setup/u, 120_000);
+  const choice = await waitText(/Choose who leads/u, 120_000);
   check("G9.C2", choice, "the install reported its outcome and moved on to the setup choice");
   await app.page.waitForTimeout(800);
   await shot("empty-choice");
-  const state = await dialog()
-    .locator("input[type=radio]")
-    .evaluateAll((els) =>
-      els.map((e) => ({
-        group: e.name.replace(/^.*-/u, ""),
-        label: (e.closest("label")?.innerText ?? "").split("\n")[0].trim(),
-        checked: e.checked,
-        disabled: e.disabled,
-      })),
+  // One question per step, so each step's options are read as the walk reaches it.
+  const readStep = (group) =>
+    dialog()
+      .locator("[role=radio]")
+      .evaluateAll(
+        (els, group) =>
+          els.map((e) => ({
+            group,
+            label: document.getElementById(e.getAttribute("aria-labelledby"))?.innerText.trim(),
+            checked: e.getAttribute("aria-checked") === "true",
+            disabled: e.hasAttribute("data-disabled"),
+          })),
+        group,
+      );
+  const next = (label) =>
+    act(label, () =>
+      dialog()
+        .getByRole("button", { name: /^Continue$/u })
+        .click(),
     );
+  const state = await readStep("edition");
+  await next("empty: Continue to cheapGPT");
+  await shot("empty-cheapgpt");
+  state.push(...(await readStep("cheap")));
+  await next("empty: Continue to the council");
   walk.choice = state;
   const picked = (group) => state.find((r) => r.group === group && r.checked)?.label;
   const codexOnly = state.find((r) => /Codex only/u.test(r.label));
   check(
     "G9.C3",
     // This machine's accounts run every row, so every edition is offered and none is disabled.
-    picked("edition") === "EXP" && picked("cheap") === "cheap" && codexOnly?.disabled === false,
+    picked("edition") === "Fusion" && picked("cheap") === "cheap" && codexOnly?.disabled === false,
     `preselected ${picked("edition")} with cheapGPT ${picked("cheap")}; Codex only ${codexOnly ? (codexOnly.disabled ? "disabled" : "offered") : "missing"}`,
   );
-  await app.page.mouse.wheel(0, 3000);
-  await shot("empty-choice-bottom");
+  await shot("empty-council");
   const canContinue = await dialog()
     .getByRole("button", { name: /^Continue$/u })
     .isEnabled()
@@ -663,7 +677,7 @@ const popup = async () => {
   const extensions = (installation.extensions ?? []).map((e) => e.id ?? e).sort();
   check(
     "G9.C3",
-    installation.edition === "exp" && extensions.join(",") === "cheapgpt-cheap",
+    ["exp", "fusion"].includes(installation.edition) && extensions.join(",") === "cheapgpt-cheap",
     `the engine holds edition ${installation.edition} with ${extensions.join(", ") || "no extension"}`,
   );
   check(
@@ -679,11 +693,14 @@ const popup = async () => {
 
   // One changed choice.
   await addFolder("changed", changed);
-  await waitText(/Choose your setup/u, 120_000);
+  await waitText(/Choose who leads/u, 120_000);
   await app.page.waitForTimeout(800);
-  const cheapOff = dialog().locator('input[type=radio][name$="-cheap"]').first();
-  await act("changed: cheapGPT off", () => cheapOff.check());
+  await next("changed: Continue to cheapGPT");
+  await act("changed: cheapGPT off", () =>
+    dialog().getByRole("radio", { name: "Off", exact: true }).click(),
+  );
   await shot("changed-choice");
+  await next("changed: Continue to the council");
   await act("changed: Continue", () =>
     dialog()
       .getByRole("button", { name: /^Continue$/u })
@@ -701,7 +718,8 @@ const popup = async () => {
   );
   check(
     "G9.C3",
-    changedInstall.edition === "exp" && (changedInstall.extensions ?? []).length === 0,
+    ["exp", "fusion"].includes(changedInstall.edition) &&
+      (changedInstall.extensions ?? []).length === 0,
     `a changed choice leaves edition ${changedInstall.edition} with ${(changedInstall.extensions ?? []).length} extensions`,
   );
   const slow = walk.timings.filter((t) => t.flow && (t.ms === null || t.ms > 100));

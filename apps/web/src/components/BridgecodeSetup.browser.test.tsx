@@ -74,13 +74,23 @@ vi.mock("../state/server", () => ({
   },
 }));
 import { act, fakeTimers, render } from "../../test/render";
-import {
-  BridgecodeSetup,
-  BridgecodeSetupHost,
-  ChoicePicker,
-  defaultChoice,
-} from "./BridgecodeSetup";
+import { BridgecodeSetup, BridgecodeSetupHost, ChoiceStep, defaultChoice } from "./BridgecodeSetup";
 const environmentId = EnvironmentId.make("environment:test");
+/** The option with exactly this name on the step shown. */
+const option = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=radio]")].find(
+    (radio) =>
+      document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent === name,
+  );
+const press = async (label: string, times = 1) => {
+  for (let i = 0; i < times; i++) {
+    const button = [...document.querySelectorAll("button")].find(
+      (item) => item.textContent === label,
+    );
+    expect(button).toBeDefined();
+    await act(async () => button?.click());
+  }
+};
 describe("Bridgecode setup", () => {
   it("previews writes and records a cancellation for a non-root folder", async () => {
     state.calls = [];
@@ -160,13 +170,14 @@ describe("Bridgecode setup", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5100);
       });
-      expect(document.body.textContent).toContain("Choose your setup");
-      const button = [...document.querySelectorAll("button")].find(
-        (item) => item.textContent === "Continue",
-      );
-      await act(async () => {
-        button?.click();
-      });
+      expect(document.body.textContent).toContain("Choose who leads");
+      // One question per step: who leads, cheaper builders, a council.
+      await press("Continue");
+      expect(document.body.textContent).toContain("Use cheaper models to build?");
+      await press("Continue");
+      expect(document.body.textContent).toContain("Add a council?");
+      expect(state.calls).toEqual(["install"]);
+      await press("Continue");
       expect(state.calls).toEqual(["install", "change"]);
       expect(document.body.textContent).toContain("Bridgecoded.");
       expect(document.body.textContent).toContain("CLAUDE.md is in place");
@@ -194,7 +205,7 @@ describe("Bridgecode setup", () => {
     await act(async () => {
       state.finishInstall?.();
     });
-    expect(document.body.textContent).toContain("Choose your setup");
+    expect(document.body.textContent).toContain("Choose who leads");
   });
   it("G15.C2 a failure shows folder name, full path, Repair and Leave this folder as it is, and Leave declines that folder", async () => {
     state.calls = [];
@@ -378,10 +389,8 @@ describe("Bridgecode setup", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5100);
     });
-    const cheap100 = [...document.querySelectorAll("label")]
-      .find((label) => label.textContent?.trim() === "cheap-100")
-      ?.querySelector("input");
-    expect(cheap100?.checked).toBe(true);
+    await press("Continue");
+    expect(option("cheap-100")?.getAttribute("aria-checked")).toBe("true");
     expect(document.body.textContent).toContain("runnable fallback is selected");
     expect(document.body.textContent).toContain("gpt-6.1-terra at medium");
   });
@@ -432,7 +441,7 @@ describe("Bridgecode setup", () => {
         button?.click();
       });
     };
-    await click("Continue");
+    await press("Continue", 3);
     expect(document.body.textContent).toContain("example: FOCUSED DEFINE");
     expect(document.body.textContent).toContain("Finish the project");
     expect(
@@ -528,21 +537,45 @@ describe("Bridgecode setup", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5100);
     });
-    const radio = (text: string) =>
-      [...(document.querySelectorAll("fieldset")[1]?.querySelectorAll("label") ?? [])]
-        .find((label) => label.textContent?.trim() === text)
-        ?.querySelector("input");
-    expect(radio("cheap")?.checked).toBe(true);
+    await press("Continue");
+    expect(option("cheap")?.getAttribute("aria-checked")).toBe("true");
     expect(document.body.textContent).not.toContain("runnable fallback is selected");
     await act(async () => {
-      radio("off")?.click();
+      option("Off")?.click();
     });
-    expect(radio("off")?.checked).toBe(true);
+    expect(option("Off")?.getAttribute("aria-checked")).toBe("true");
     expect(document.body.textContent).not.toContain("runnable fallback is selected");
+  });
+  it("keeps one size from the countdown to the end", async () => {
+    using _timers = fakeTimers();
+    state.outcome = "ready";
+    await using _screen = await render(
+      <BridgecodeSetup
+        environmentId={environmentId}
+        notice={{ projectRoot: "C:\\size", state: "offer", notice: "", gitContext: "none" }}
+        onClose={() => {}}
+      />,
+      { router: false },
+    );
+    const size = () => {
+      const popup = document.querySelector<HTMLElement>("[role=dialog]")!;
+      return [popup.offsetWidth, popup.offsetHeight];
+    };
+    const first = size();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(document.body.textContent).toContain("Choose who leads");
+    expect(size()).toEqual(first);
+    for (const _step of [2, 3, 4]) {
+      await press("Continue");
+      expect(size()).toEqual(first);
+    }
+    expect(document.body.textContent).toContain("Bridgecoded.");
   });
   it("G9.C3 shows unavailable profile reasons and offers Codex only", async () => {
     await using _screen = await render(
-      <ChoicePicker value={defaultChoice} onChange={() => {}} providers={[]} />,
+      <ChoiceStep part="edition" value={defaultChoice} onChange={() => {}} providers={[]} />,
       { router: false },
     );
     await expect.element(page.getByText(/not advertised by a signed-in/).first()).toBeVisible();
@@ -568,7 +601,8 @@ describe("Bridgecode setup", () => {
       ],
     } as unknown as ServerProvider;
     await using _screen = await render(
-      <ChoicePicker
+      <ChoiceStep
+        part="edition"
         value={defaultChoice}
         onChange={(value) => chosen.push(value)}
         providers={[codex]}
@@ -577,12 +611,10 @@ describe("Bridgecode setup", () => {
     );
     expect(document.body.textContent).toContain("Fusion");
     expect(document.body.textContent).not.toMatch(/\bEXP\b/iu);
-    const radio = [...document.querySelectorAll<HTMLInputElement>("input[type=radio]")].find(
-      (input) => input.closest("label")?.textContent?.includes("Codex only"),
-    );
-    expect(radio?.disabled).toBe(false);
+    const codexOnly = option("Codex only");
+    expect(codexOnly?.hasAttribute("data-disabled")).toBe(false);
     await act(async () => {
-      radio?.click();
+      codexOnly?.click();
     });
     expect(chosen.at(-1)?.edition).toBe("codex");
   });
