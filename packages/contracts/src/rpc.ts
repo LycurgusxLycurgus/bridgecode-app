@@ -1900,6 +1900,7 @@ const WsProjectsRepairBridgecodeRpc = Rpc.make(WS_METHODS.projectsRepairBridgeco
   success: Schema.Struct({
     state: Schema.String,
     notice: Schema.String,
+    retired: Schema.optional(Schema.Boolean),
     next: Schema.optional(Schema.String),
     tasks: Schema.optional(
       Schema.Array(
@@ -1911,15 +1912,9 @@ const WsProjectsRepairBridgecodeRpc = Rpc.make(WS_METHODS.projectsRepairBridgeco
   error: Schema.Union([Schema.String, EnvironmentAuthorizationError]),
 });
 
-const BridgecodeRoleModels = Schema.Record(
-  Schema.String,
-  Schema.Struct({ model: Schema.String, effort: Schema.String }),
-);
 export const ProjectInstallBridgecodeInput = Schema.Struct({
   projectRoot: Schema.String,
   edition: Schema.Literals(["fusion", "exp", "claude", "codex", "custom"]),
-  extensions: Schema.Array(Schema.String),
-  roles: Schema.optional(BridgecodeRoleModels),
 });
 export type ProjectInstallBridgecodeInput = typeof ProjectInstallBridgecodeInput.Type;
 export const ProjectConfirmBridgecodeUpdateInput = Schema.Struct({
@@ -1930,6 +1925,7 @@ export type ProjectConfirmBridgecodeUpdateInput = typeof ProjectConfirmBridgecod
 const BridgecodeOperationResult = Schema.Struct({
   state: Schema.String,
   notice: Schema.String,
+  retired: Schema.optional(Schema.Boolean),
   next: Schema.optional(Schema.String),
   tasks: Schema.optional(
     Schema.Array(Schema.Struct({ slug: Schema.String, goal: Schema.String, state: Schema.String })),
@@ -1951,8 +1947,6 @@ const WsProjectsChangeBridgecodeChoiceRpc = Rpc.make(WS_METHODS.projectsChangeBr
   payload: Schema.Struct({
     projectRoot: Schema.String,
     edition: Schema.Literals(["fusion", "exp", "claude", "codex", "custom"]),
-    extensions: Schema.Array(Schema.String),
-    roles: Schema.optional(BridgecodeRoleModels),
     fates: Schema.optional(TaskFates),
   }),
   success: BridgecodeOperationResult,
@@ -1972,10 +1966,7 @@ const WsProjectsEngineReportRpc = Rpc.make(WS_METHODS.projectsEngineReport, {
       edition: Schema.NullOr(Schema.String),
       // Absent on servers older than Custom.
       harness: Schema.optional(Schema.NullOr(Schema.Literals(["unfinished", "finished"]))),
-      extensions: Schema.Array(Schema.String),
-      roles: Schema.Record(Schema.String, Schema.Unknown),
       doctor: Schema.Unknown,
-      tasks: Schema.String,
     }),
   ),
   error: Schema.Union([Schema.String, EnvironmentAuthorizationError]),

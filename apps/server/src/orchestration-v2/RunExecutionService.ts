@@ -2792,16 +2792,18 @@ export const layer: Layer.Layer<
         );
         if (prepared === null) return;
         const { providerEventFiber, appContext, providerThread, shouldStart } = prepared;
-        const bridgecodeStatus = yield* Effect.promise(() =>
-          BridgecodeSpine.takeTurnStatus(input.message.messageId),
-        );
-        const turnContext =
-          bridgecodeStatus === ""
-            ? appContext
-            : [
-                ...appContext,
-                { key: `bridgecode_turn_${input.message.messageId}`, text: bridgecodeStatus },
-              ];
+        BridgecodeSpine.turnStarts(input.appThread, input.runtimePolicy.cwd);
+        const turnContext = [
+          ...appContext,
+          ...(input.resume === true || input.run.restartContinuationOfRunId !== undefined
+            ? []
+            : yield* BridgecodeSpine.turnReminder({
+                threadId: input.run.threadId,
+                driver: input.session.driver,
+                isNew: input.nativeThreadHasTurns !== true,
+                message: input.message,
+              })),
+        ];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

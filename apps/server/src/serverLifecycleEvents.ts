@@ -44,6 +44,7 @@ export const publishBridgecodeNotice = (
           projectRoot,
           state: notice.state,
           notice: notice.notice,
+          ...(notice.retired === undefined ? {} : { retired: notice.retired }),
           ...(notice.gitContext === undefined ? {} : { gitContext: notice.gitContext }),
           ...(notice.tasks === undefined ? {} : { tasks: notice.tasks }),
           ...(notice.continuations === undefined ? {} : { continuations: notice.continuations }),

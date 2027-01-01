@@ -1,4 +1,3 @@
-import type { Project } from "@t3tools/contracts/project";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -93,7 +92,6 @@ import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValues,
 } from "@t3tools/contracts/settings";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
   getProviderOptionCurrentValue,
@@ -246,39 +244,6 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpDelegateTaskInput,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
-  /**
-   * Starts a Bridgecode call's child in the engine's own checkout, as `delegateTask` does, on
-   * exactly the target's instance, model and options. The command is keyed by the project and the
-   * call alone, so a retry from any MCP session replays the first launch.
-   */
-  readonly bridgecodeLaunch: (
-    scope: McpInvocationScope,
-    input: {
-      readonly launchKey: string;
-      readonly task: string;
-      readonly title: string;
-      readonly target: OrchestratorMcpTarget;
-      readonly interactionMode: ProviderInteractionMode;
-      /** The checkout the child runs in. */
-      readonly worktreePath: string;
-      /** An ordinary call: the child works in the project's own checkout, not a worktree. */
-      readonly inPlace?: boolean;
-      readonly recordChild?: (child: ThreadId) => Effect.Effect<void, string>;
-    },
-  ) => Effect.Effect<
-    | { readonly taskId: NodeId; readonly childThreadId: ThreadId }
-    | { readonly unreconciled: string },
-    OrchestratorMcpFailure
-  >;
-  /** A Bridgecode root's selection, its project and the provider catalog. */
-  readonly bridgecodeRoot: (scope: McpInvocationScope) => Effect.Effect<
-    {
-      readonly modelSelection: ModelSelection;
-      readonly providers: ReadonlyArray<ServerProvider>;
-      readonly project: Pick<Project, "id" | "workspaceRoot" | "scripts">;
-    },
-    OrchestratorMcpFailure
-  >;
   readonly taskStatus: (
     scope: McpInvocationScope,
     taskId: NodeId,
@@ -3792,141 +3757,6 @@ const make = Effect.gen(function* () {
         }),
       );
     }),
-    bridgecodeRoot: Effect.fn("OrchestratorMcpService.bridgecodeRoot")(function* (callerScope) {
-      const { parent } = yield* loadThreadCaller(callerScope, "bridgecode_dispatch");
-      const project = yield* requireProject(parent.thread.projectId);
-      return {
-        modelSelection: parent.thread.modelSelection,
-        providers: yield* loadProviders,
-        project: { id: project.id, workspaceRoot: project.workspaceRoot, scripts: project.scripts },
-      };
-    }),
-    bridgecodeLaunch: Effect.fn("OrchestratorMcpService.bridgecodeLaunch")(
-      function* (callerScope, input) {
-        const { scope, parent } = yield* loadThreadCaller(callerScope, "bridgecode_dispatch");
-        const parentRun =
-          ThreadManagementService.latestActiveRun(parent) ??
-          (yield* backgroundSubagentRun(scope, parent.thread.id));
-        if (
-          parentRun === undefined ||
-          parentRun.rootNodeId === null ||
-          parentRun.providerInstanceId !== scope.thread.providerInstanceId
-        ) {
-          return yield* failure(
-            "parent_not_active",
-            "Bridgecode calls require an active run owned by this MCP provider session.",
-          );
-        }
-        const providers = yield* loadProviders;
-        const commandId = CommandId.make(
-          [
-            "command",
-            "bridgecode",
-            stablePart(parent.thread.projectId),
-            stablePart(input.launchKey),
-          ].join(":"),
-        );
-        const isRetry = yield* threadManagement.hasReceipt(commandId);
-        const target = yield* resolveTargetRechecking({
-          parent,
-          target: input.target,
-          providers,
-          cwd: input.worktreePath,
-          skipProjectEnablementFilter: isRetry,
-          skipAgentModeRefusal: isRetry,
-        });
-        const runtimeMode = yield* resolveRuntimeMode(parent.thread.runtimeMode, undefined, target);
-        const interactionMode = yield* resolveInteractionMode(
-          parent.thread.interactionMode,
-          input.interactionMode,
-        );
-        const parentNodeId = parentRun.rootNodeId;
-        if (input.recordChild !== undefined) {
-          const child = IdAllocator.derive.delegatedTaskThread({ commandId });
-          yield* input
-            .recordChild(child)
-            .pipe(Effect.mapError((message) => failure("orchestration_error", message)));
-        }
-        return yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            const launched = yield* threadManagement
-              .dispatch({
-                type: "delegated_task.request",
-                createdBy: "agent",
-                creationSource: "mcp",
-                commandId,
-                parentThreadId: scope.thread.threadId,
-                parentRunId: parentRun.id,
-                parentNodeId,
-                task: input.task,
-                title: input.title,
-                // Not the parent's options merged in: the call runs on its row's effort alone.
-                modelSelection: {
-                  instanceId: target.modelSelection.instanceId,
-                  model: target.modelSelection.model,
-                  ...(input.target.options === undefined ? {} : { options: input.target.options }),
-                },
-                runtimeMode,
-                interactionMode,
-                workspaceStrategy:
-                  input.inPlace === true
-                    ? { type: "root" }
-                    : { type: "existing_worktree", worktreePath: input.worktreePath },
-                completionWake: "always",
-              })
-              .pipe(
-                Effect.map((dispatched) => ({ dispatched })),
-                Effect.catchTags({
-                  OrchestratorCommandIdConflictError: (conflict) =>
-                    Effect.succeed({
-                      unreconciled: `T3 accepted this launch for thread ${conflict.receiptThreadId}, not ${conflict.commandThreadId}`,
-                    }),
-                }),
-                Effect.mapError((error) =>
-                  error._tag === "ThreadManagementProviderInstanceDisabledError"
-                    ? threadManagementFailure(error)
-                    : failure(
-                        "orchestration_error",
-                        `Unable to launch the Bridgecode call: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                      ),
-                ),
-              );
-            if ("unreconciled" in launched) return launched;
-            const result = launched.dispatched;
-            const taskEvent = result.storedEvents.find(
-              (stored) =>
-                stored.event.type === "subagent.updated" &&
-                stored.event.payload.origin === "app_owned",
-            );
-            const childThreadId =
-              taskEvent?.event.type === "subagent.updated"
-                ? taskEvent.event.payload.childThreadId
-                : null;
-            if (taskEvent?.event.type !== "subagent.updated" || childThreadId === null) {
-              return yield* failure(
-                "orchestration_error",
-                "The Bridgecode call did not produce a child thread.",
-              );
-            }
-            const childRunEvent = result.storedEvents.find(
-              (stored) =>
-                stored.event.type === "run.created" && stored.event.threadId === childThreadId,
-            );
-            if (
-              childRunEvent?.event.type === "run.created" &&
-              childRunEvent.event.payload.workspacePreparation !== undefined
-            ) {
-              yield* threadLaunch.prepareRun({
-                commandId,
-                threadId: childThreadId,
-                runId: childRunEvent.event.payload.id,
-              });
-            }
-            return { taskId: taskEvent.event.payload.id, childThreadId };
-          }),
-        );
-      },
-    ),
     taskStatus: Effect.fn("OrchestratorMcpService.taskStatus")(function* (callerScope, taskId) {
       const scope = yield* requireThreadScope(callerScope, "task_status");
       return yield* readTask(scope, taskId, false, true);

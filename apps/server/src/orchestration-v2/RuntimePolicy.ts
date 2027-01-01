@@ -10,7 +10,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import * as BridgecodeSpine from "../bridgecode/BridgecodeSpine.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -185,35 +184,21 @@ export const layerFromProjectStore: Layer.Layer<
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
         };
-        // A Bridgecode child runs under its role's sandbox, read from its call's journal. Its
-        // checkout is its whole workspace: other folders would widen what it may write.
-        const bridgecode = BridgecodeSpine.childRuntimePolicy({
-          threadId: input.thread.id,
-          cwd,
-          worktreePath: input.thread.worktreePath,
-          driver: instance?.driverKind,
-          runtimeMode: policy.runtimeMode,
-          interactionMode: input.thread.interactionMode,
-        });
-        if (input.includeWorkspace === false && bridgecode === null)
+        if (input.includeWorkspace === false)
           return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);
         // The turn can still run in its own cwd, as a single-folder thread does.
-        const readWorkspace =
-          bridgecode !== null
-            ? Effect.undefined
-            : workspaceFolders
-                .forThread({
-                  projectId: input.thread.projectId,
-                  worktreePath: input.thread.worktreePath,
-                })
-                .pipe(
-                  Effect.catch((cause) =>
-                    Effect.logWarning(
-                      "Could not resolve the thread's tracked folders.",
-                      cause,
-                    ).pipe(Effect.as(undefined)),
-                  ),
-                );
+        const readWorkspace = workspaceFolders
+          .forThread({
+            projectId: input.thread.projectId,
+            worktreePath: input.thread.worktreePath,
+          })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not resolve the thread's tracked folders.", cause).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
         // A GitHub token set on the provider instance itself names who that agent is.
         const readEnvironment = serverSettings.getSettings.pipe(
           Effect.map((settings) =>
@@ -231,7 +216,6 @@ export const layerFromProjectStore: Layer.Layer<
         });
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          ...bridgecode,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
         });

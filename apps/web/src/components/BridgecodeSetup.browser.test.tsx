@@ -177,12 +177,6 @@ describe("Bridgecode setup", () => {
         await vi.advanceTimersByTimeAsync(5100);
       });
       expect(document.body.textContent).toContain("Choose who leads");
-      // One question per step: who leads, cheaper builders, a council.
-      await press("Continue");
-      expect(document.body.textContent).toContain("Use cheaper models to build?");
-      await press("Continue");
-      expect(document.body.textContent).toContain("Add a council?");
-      expect(state.calls).toEqual(["install"]);
       await press("Continue");
       // The default is what the install already wrote, so nothing is applied again.
       expect(state.calls).toEqual(["install"]);
@@ -287,7 +281,31 @@ describe("Bridgecode setup", () => {
     expect(close).not.toHaveBeenCalled();
     state.reason = "Doctor failed";
   });
-  it.each(["failed", "incompatible", "interrupted", "update-held"])(
+  it("asks about each open task before updating an earlier installation", async () => {
+    state.inputs = [];
+    await using _screen = await render(
+      <BridgecodeSetup
+        environmentId={environmentId}
+        notice={{
+          projectRoot: "C:\\repo",
+          state: "update-held",
+          notice: "",
+          tasks: [{ slug: "totals", goal: "Add the totals", state: "LOOP" }],
+        }}
+        onClose={() => {}}
+      />,
+      { router: false },
+    );
+    const update = page.getByRole("button", { name: "Update" });
+    await expect.element(page.getByText("Add the totals")).toBeVisible();
+    await expect.element(update).toBeDisabled();
+    await page.getByText("Keep it for later").click();
+    await update.click();
+    await vi.waitFor(() =>
+      expect(JSON.stringify(state.inputs)).toContain('"fates":[{"slug":"totals","fate":"later"}]'),
+    );
+  });
+  it.each(["failed", "incompatible", "interrupted"])(
     "shows the server's %s reason and a real next action",
     async (status) => {
       await using _screen = await render(
@@ -391,8 +409,8 @@ describe("Bridgecode setup", () => {
     await act(async () => {
       option("Claude only")?.click();
     });
-    await press("Continue", 3);
-    expect(document.body.textContent).toContain("example: FOCUSED DEFINE");
+    await press("Continue");
+    expect(document.body.textContent).toContain("You have open tasks");
     expect(document.body.textContent).toContain("Finish the project");
     expect(
       (
@@ -433,73 +451,6 @@ describe("Bridgecode setup", () => {
     expect(document.activeElement?.getAttribute("data-composer-rich-text")).toBe("true");
     state.reason = "Doctor failed";
   });
-  it("G9.C3 Cheap and the council start off, and only a picked one is applied", async () => {
-    using _timers = fakeTimers();
-    state.calls = [];
-    state.inputs = [];
-    state.outcome = "ready";
-    const model = (slug: string, name: string, optionId: string, ...efforts: string[]) => ({
-      slug,
-      name,
-      capabilities: {
-        optionDescriptors: [
-          { id: optionId, type: "select", options: efforts.map((id) => ({ id })) },
-        ],
-      },
-    });
-    state.providers = [
-      {
-        driver: "claudeAgent",
-        enabled: true,
-        auth: { status: "authenticated" },
-        models: [
-          {
-            ...model("claude-opus-5-5", "Claude Opus 5.5", "effort", "medium", "xhigh"),
-            aliases: ["opus-5.5"],
-          },
-          {
-            ...model("claude-sonnet-5-5", "Claude Sonnet 5.5", "effort", "medium"),
-            aliases: ["sonnet-5.5"],
-          },
-          {
-            ...model("claude-fable-5-1", "Claude Fable 5.1", "effort", "xhigh"),
-            aliases: ["fable-5.1"],
-          },
-        ],
-      },
-      {
-        driver: "codex",
-        enabled: true,
-        auth: { status: "authenticated" },
-        models: [
-          model("gpt-6.1-terra", "GPT-6.1 Terra", "reasoningEffort", "medium", "max"),
-          model("gpt-6-luna", "GPT-6-Luna", "reasoningEffort", "max"),
-        ],
-      },
-    ];
-    await using _screen = await render(
-      <BridgecodeSetup
-        environmentId={environmentId}
-        notice={{ projectRoot: "C:\\runnable", state: "offer", notice: "" }}
-        onClose={() => {}}
-      />,
-      { router: false },
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5100);
-    });
-    await press("Continue");
-    expect(document.body.textContent).toContain("Cheap gives the building");
-    expect(option("Off")?.getAttribute("aria-checked")).toBe("true");
-    await act(async () => {
-      option("cheap")?.click();
-    });
-    await press("Continue");
-    expect(option("Off")?.getAttribute("aria-checked")).toBe("true");
-    await press("Continue");
-    expect(state.calls).toEqual(["install", "change"]);
-    expect(state.inputs).toMatchObject([{ extensions: [] }, { extensions: ["cheapgpt:cheap"] }]);
-  });
   it("keeps one size from the countdown to the end", async () => {
     using _timers = fakeTimers();
     state.outcome = "ready";
@@ -521,15 +472,13 @@ describe("Bridgecode setup", () => {
     });
     expect(document.body.textContent).toContain("Choose who leads");
     expect(size()).toEqual(first);
-    for (const _step of [2, 3, 4]) {
-      await press("Continue");
-      expect(size()).toEqual(first);
-    }
+    await press("Continue");
+    expect(size()).toEqual(first);
     expect(document.body.textContent).toContain("Bridgecoded.");
   });
-  it("G9.C3 shows unavailable profile reasons and offers Codex only", async () => {
+  it("G9.C3 shows unavailable edition reasons and offers Codex only", async () => {
     await using _screen = await render(
-      <ChoiceStep part="edition" value={defaultChoice} onChange={() => {}} providers={[]} />,
+      <ChoiceStep value={defaultChoice} onChange={() => {}} providers={[]} />,
       { router: false },
     );
     await expect.element(page.getByText(/not advertised by a signed-in/).first()).toBeVisible();
@@ -537,7 +486,7 @@ describe("Bridgecode setup", () => {
     expect(document.body.textContent).not.toContain("coming next");
   });
   it("G9.C3 Codex only is a choice when a Codex instance is signed in", async () => {
-    const chosen: Array<{ edition: string }> = [];
+    const chosen: string[] = [];
     const codex = {
       driver: "codex",
       enabled: true,
@@ -556,7 +505,6 @@ describe("Bridgecode setup", () => {
     } as unknown as ServerProvider;
     await using _screen = await render(
       <ChoiceStep
-        part="edition"
         value={defaultChoice}
         onChange={(value) => chosen.push(value)}
         providers={[codex]}
@@ -570,6 +518,6 @@ describe("Bridgecode setup", () => {
     await act(async () => {
       codexOnly?.click();
     });
-    expect(chosen.at(-1)?.edition).toBe("codex");
+    expect(chosen.at(-1)).toBe("codex");
   });
 });

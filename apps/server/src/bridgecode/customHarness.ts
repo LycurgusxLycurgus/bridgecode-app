@@ -18,10 +18,13 @@ export const startHarnessNote = (note: string | null) =>
 export const retireHarnessNote = (note: string) =>
   `${UNUSED}. The files listed here may still be in the project.\n\n${note.replace(STATUS, "")}`;
 
+const ADAPT_START =
+  "Make Bridgecode work in the agent harness you are running in now, so that you can lead the work in this project with it.";
+export const isAdaptMessage = (text: string): boolean =>
+  text === adaptMessage("AGENTS.md") || text === adaptMessage("CLAUDE.md");
+
 /** The first message of Custom: it runs in the harness to adapt, whose ways only that agent can find out. */
-export const adaptMessage = (
-  instructions: string,
-) => `Make Bridgecode work in the agent harness you are running in now, so that you can lead the work in this project with it.
+export const adaptMessage = (instructions: string) => `${ADAPT_START}
 
 Bridgecode is already installed here. Its instructions are in ${instructions} and its engine is .bridgecode/engine/engine.mjs. It was made for Claude Code and Codex, so parts of it may not reach you by themselves.
 

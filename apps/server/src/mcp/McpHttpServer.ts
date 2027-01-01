@@ -63,8 +63,6 @@ import {
 } from "../telemetry/ProviderDimensions.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
-import * as BridgecodeSpine from "../bridgecode/BridgecodeSpine.ts";
-import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
@@ -1663,105 +1661,6 @@ export const layerOrchestratorToolkit = servedToolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
-/**
- * A Bridgecode root launches work only through `bridgecode_dispatch`: the engine prepares the
- * call, and the child starts in the engine's checkout on the task's profile.
- */
-const BridgecodeToolkit = Toolkit.make(
-  Tool.make(BridgecodeSpine.DISPATCH_TOOL, {
-    description:
-      "Launch one Bridgecode delegate call as a native child: the engine prepares the call (`call <role>`), and the call's checkout, provider, model and effort come from the engine and the task's profile. Same `requestKey` returns the same call. The reply lands in the call's out.md.",
-    parameters: BridgecodeSpine.DispatchToolInput,
-    success: BridgecodeSpine.DispatchToolResult,
-    failure: OrchestratorMcpFailure,
-    failureMode: "return",
-    dependencies: [
-      McpInvocationContext.McpInvocationContext,
-      ThreadManagementService.ThreadManagementService,
-      OrchestratorMcpService.OrchestratorMcpService,
-      ProjectSetupScriptRunner.ProjectSetupScriptRunner,
-    ],
-  })
-    .annotate(Tool.Title, "Launch a Bridgecode call")
-    .annotate(Tool.Destructive, true)
-    .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
-);
-
-const refusedBy = (reason: string) => new BridgecodeSpine.BridgecodeRefusal({ reason });
-
-const bridgecodeHandlers = McpToolAccess.toLayer(BridgecodeToolkit, {
-  [BridgecodeSpine.DISPATCH_TOOL]: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      const threadId = scope.thread?.threadId;
-      const projectRoot =
-        threadId === undefined ? undefined : BridgecodeSpine.rootProject(threadId);
-      if (threadId === undefined || projectRoot === undefined)
-        return yield* refusedBy("bridgecode_dispatch runs only in a Bridgecode root thread");
-      const root = yield* service
-        .bridgecodeRoot(scope)
-        .pipe(Effect.mapError((failure) => refusedBy(failure.message)));
-      const ports: BridgecodeSpine.DispatchPorts = {
-        catalog: Effect.succeed(BridgecodeSpine.catalogFromProviders(root.providers)),
-        launch: (request) =>
-          service
-            .bridgecodeLaunch(scope, {
-              launchKey: request.launchKey,
-              task: request.task,
-              title: request.title,
-              target: BridgecodeSpine.targetSelection(request.target),
-              interactionMode: request.sandbox.interactionMode,
-              worktreePath: request.worktree,
-              inPlace: !request.independent,
-              recordChild: (child) =>
-                request.recordChild(child).pipe(Effect.mapError((error) => error.message)),
-            })
-            .pipe(
-              Effect.map((launched) =>
-                "unreconciled" in launched ? launched : { childThreadId: launched.childThreadId },
-              ),
-              Effect.mapError((failure) => refusedBy(failure.message)),
-            ),
-      };
-      return yield* BridgecodeSpine.makeDispatcher(ports)(
-        {
-          threadId,
-          projectRoot,
-          selection: BridgecodeSpine.rootSelectionOf(root.modelSelection),
-        },
-        input,
-      );
-    }).pipe(
-      Effect.mapError(
-        (refusal) =>
-          new OrchestratorMcpFailure({ code: "invalid_request", message: refusal.reason }),
-      ),
-    ),
-  ),
-});
-
-/** Lists and runs `bridgecode_dispatch` only for roots, and a root only its allowed tools. */
-export const layerBridgecodeVisibility = McpServer.visibility(
-  Effect.sync(() =>
-    Effect.fnUntraced(function* ({ method, target }: McpServer.MiddlewareOptions) {
-      if (method !== "tools/list" && method !== "tools/call") return true;
-      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      return BridgecodeSpine.toolAllowed(Option.getOrUndefined(scope)?.thread?.threadId, target);
-    }),
-  ),
-  { global: true },
-);
-
-/** Outside layerTools: no client its budget measures is a Bridgecode root. */
-const layerBridgecode = Layer.mergeAll(
-  toolkitRegistration(BridgecodeToolkit, bridgecodeHandlers).pipe(
-    Layer.provide(OrchestratorMcpService.layer),
-    Layer.provide(ThreadMetadataMcpService.layer),
-  ),
-  layerBridgecodeVisibility,
-);
-
 export const layerThreadToolkit = servedToolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -2014,13 +1913,6 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
             new McpSchema.InvalidParams({ message: `Cannot invoke '${name}' via tool_call.` }),
           );
         }
-        if (!BridgecodeSpine.toolAllowed(invocation.thread.threadId, name)) {
-          return Effect.fail(
-            new McpSchema.InvalidParams({
-              message: `Cannot invoke '${name}' here: a Bridgecode root launches work only with ${BridgecodeSpine.DISPATCH_TOOL}, and a reviewer or planner launches none.`,
-            }),
-          );
-        }
         const rawArgs = record?.arguments;
         if (
           rawArgs !== undefined &&
@@ -2195,7 +2087,7 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents, layerBridgecode).pipe(
+  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
     Layer.provide(ToolFailures.layer),
   ),
 );

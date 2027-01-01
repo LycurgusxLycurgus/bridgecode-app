@@ -1,14 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState, type ReactNode } from "react";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
-import {
-  CHOICE_PARTS,
-  choiceOptions,
-  shownPart,
-  type Choice,
-  type ChoicePart,
-} from "../BridgecodeSetup";
-import { ROLES } from "../engine/engineRoles";
+import { choiceOptions, type Choice } from "../BridgecodeSetup";
 import {
   HeldTasksDialog,
   useEngineReport,
@@ -23,23 +16,12 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
-type RoleRow = { readonly model?: string; readonly effort?: string; readonly source?: string };
 type Doctor = {
   readonly ok?: boolean;
   readonly error?: string;
   readonly checks?: ReadonlyArray<{ readonly ok?: boolean; readonly detail?: string }>;
   readonly warnings?: readonly string[];
 };
-
-const PART_TITLES = {
-  edition: msg`Edition`,
-  cheap: msg`Cheap`,
-  council: msg`Council (cLoop)`,
-} as const;
-const PART_DESCRIPTIONS = {
-  cheap: msg`Gives the building to models that cost less.`,
-  council: msg`Asks for a second opinion on plans and reviews.`,
-} as const;
 
 const editionLabel = (m: ReturnType<typeof useMessages>, edition: string | null) =>
   edition === "custom"
@@ -51,15 +33,12 @@ const editionLabel = (m: ReturnType<typeof useMessages>, edition: string | null)
         : edition === "fusion" || edition === "exp"
           ? m(msg`Fusion`)
           : (edition ?? "?");
-/** "4.6.7-app.12 · Fusion · cheapgpt-cheap": what a folder runs now, in one line. */
 function useInstalledSummary() {
   const m = useMessages();
   return (report: EngineReport) =>
     report.installedVersion === null
       ? m(msg`Not installed`)
-      : [report.installedVersion, editionLabel(m, report.edition), ...report.extensions].join(
-          " · ",
-        );
+      : [report.installedVersion, editionLabel(m, report.edition)].join(" · ");
 }
 
 export function EngineSettings() {
@@ -212,16 +191,12 @@ function EngineProject({
           ) : undefined
         }
       >
-        {CHOICE_PARTS.map((part) => (
-          <ChoiceRow
-            key={part}
-            part={part}
-            choice={choice}
-            providers={providers}
-            disabled={busy}
-            onChange={(value) => setup.setPart(part, value)}
-          />
-        ))}
+        <ChoiceRow
+          choice={choice}
+          providers={providers}
+          disabled={busy}
+          onChange={setup.setChoice}
+        />
         {setup.harness !== null ? (
           <SettingsRow
             title={gt`Custom`}
@@ -242,6 +217,16 @@ function EngineProject({
             }
           />
         ) : null}
+        {installed && action !== "remove" ? (
+          <SettingsRow
+            title="Bridgecode"
+            control={
+              <Button size="sm" variant="outline" disabled={busy} onClick={setup.askRemove}>
+                <T>Remove from this project</T>
+              </Button>
+            }
+          />
+        ) : null}
         {action !== null || pending !== null || message !== "" ? (
           <SettingsRow
             title={
@@ -253,20 +238,23 @@ function EngineProject({
                     ? gt`You changed the setup`
                     : action === "update"
                       ? gt`Update available`
-                      : failed
-                        ? gt`Could not finish`
-                        : gt`Done`
+                      : action === "remove"
+                        ? gt`Remove from this project`
+                        : failed
+                          ? gt`Could not finish`
+                          : gt`Done`
             }
             description={
-              action === "install"
-                ? gt`Adds Bridgecode to this project with the choices above.`
-                : action === "change"
-                  ? choice.edition === "custom"
-                    ? gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
-                    : gt`Applying installs it again here with the choices above.`
-                  : action === "update"
-                    ? gt`The app brings ${{ version: report.bundledVersion }}.`
-                    : undefined
+              action === "change" && choice === "custom" ? (
+                gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
+              ) : action === "update" ? (
+                gt`The app brings ${{ version: report.bundledVersion }}.`
+              ) : action === "remove" ? (
+                <T>
+                  Bridgecode's files leave this project. Your code and the agentic folder, with your
+                  goals and tasks, stay. You can install it again at any time.
+                </T>
+              ) : undefined
             }
             status={
               (message && !held) || reason ? (
@@ -276,13 +264,16 @@ function EngineProject({
             control={
               action === null ? undefined : (
                 <span className="flex items-center justify-end gap-2">
-                  {action === "change" ? (
+                  {action === "change" ||
+                  action === "remove" ||
+                  (action === "install" && setup.changed) ? (
                     <Button size="sm" variant="outline" disabled={busy} onClick={setup.discard}>
-                      <T>Discard</T>
+                      {action === "remove" ? <T>Keep it</T> : <T>Discard</T>}
                     </Button>
                   ) : null}
                   <Button
                     size="sm"
+                    variant={action === "remove" ? "destructive" : "default"}
                     disabled={busy || reason !== null}
                     onClick={() => setup.run(action)}
                   >
@@ -290,6 +281,8 @@ function EngineProject({
                       <T>Install</T>
                     ) : action === "change" ? (
                       <T>Apply</T>
+                    ) : action === "remove" ? (
+                      <T>Remove</T>
                     ) : (
                       <T>Update</T>
                     )}
@@ -306,39 +299,33 @@ function EngineProject({
 }
 
 function ChoiceRow({
-  part,
   choice,
   providers,
   disabled,
   onChange,
 }: {
-  readonly part: ChoicePart;
   readonly choice: Choice;
   readonly providers: Parameters<typeof choiceOptions>[1];
   readonly disabled: boolean;
-  readonly onChange: (value: string) => void;
+  readonly onChange: (value: Choice) => void;
 }) {
   const m = useMessages();
-  const options = choiceOptions(m, providers, choice, part);
-  const shown = shownPart(choice, part);
-  const selected = options.find((option) => option.value === shown);
+  const options = choiceOptions(m, providers);
+  const selected = options.find((option) => option.value === choice);
   return (
     <SettingsRow
-      title={m(PART_TITLES[part])}
-      description={
-        part !== "edition" && shown === "off" ? m(PART_DESCRIPTIONS[part]) : selected?.description
-      }
+      title={m(msg`Edition`)}
+      description={selected?.description}
       control={
         <Select
-          value={shown as string}
-          // Custom uses neither Cheap nor the council.
-          disabled={disabled || (choice.edition === "custom" && part !== "edition")}
+          value={choice as string}
+          disabled={disabled}
           onValueChange={(value) => {
-            if (value !== null) onChange(value);
+            if (value !== null) onChange(value as Choice);
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={m(PART_TITLES[part])}>
-            <SelectValue>{() => selected?.label ?? shown}</SelectValue>
+          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={m(msg`Edition`)}>
+            <SelectValue>{() => selected?.label ?? choice}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
             {options.map((option) => (
@@ -376,19 +363,9 @@ export function EngineReportView({
   readonly children?: ReactNode;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const summary = useInstalledSummary();
   const [details, setDetails] = useState(false);
   const installed = report.installedVersion !== null;
-  const simpleRoles =
-    installed &&
-    (report.edition === "custom" ||
-      (report.extensions.length === 0 &&
-        !Object.values(report.roles).some((value) =>
-          ((Array.isArray(value) ? value : [value]) as readonly RoleRow[]).some((row) =>
-            row.source?.endsWith("+override"),
-          ),
-        )));
   const doctor = (report.doctor ?? {}) as Doctor;
   const problems =
     doctor.ok === true
@@ -463,63 +440,12 @@ export function EngineReportView({
             </ul>
           ) : null}
         </SettingsRow>
-        {installed ? (
-          <SettingsRow
-            title={gt`Current task`}
-            description={<span className="wrap-anywhere">{report.tasks.trim() || gt`None`}</span>}
-          />
-        ) : null}
       </SettingsSection>
-      {simpleRoles ? (
-        <SettingsSection title={gt`Models by role`}>
+      {installed ? (
+        <SettingsSection title={gt`Who leads`}>
           <SettingsRow title={gt`Lead`} description={gt`The thread's model`} />
           <SettingsRow title={gt`Reviewer (fast)`} description={gt`Same as the lead`} />
           <SettingsRow title={gt`Reviewer (full)`} description={gt`Same as the lead`} />
-        </SettingsSection>
-      ) : Object.keys(report.roles).length > 0 ? (
-        <SettingsSection
-          title={gt`Models by role`}
-          description={gt`Set by the edition, Cheap and the council. Change one from Engine, in the model menu.`}
-        >
-          {Object.entries(report.roles).map(([role, value]) => {
-            const rows = (Array.isArray(value) ? value : [value]) as readonly RoleRow[];
-            const models = [
-              ...new Set(
-                rows.map((row) =>
-                  [
-                    row.model === "root" ? gt`Same as the lead` : row.model,
-                    row.effort === "root" ? null : row.effort,
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                ),
-              ),
-            ];
-            const known = ROLES.find(([id]) => id === role);
-            const overridden = rows.find((row) => row.source?.endsWith("+override"))?.source;
-            return (
-              <SettingsRow
-                key={role}
-                title={known ? m(known[1]) : role}
-                description={
-                  overridden ? (
-                    <span data-source={overridden}>
-                      <T>Chosen by you</T>
-                    </span>
-                  ) : undefined
-                }
-                control={
-                  <span className="text-sm text-muted-foreground sm:text-end">
-                    {models.map((model) => (
-                      <span key={model} className="block">
-                        {model}
-                      </span>
-                    ))}
-                  </span>
-                }
-              />
-            );
-          })}
         </SettingsSection>
       ) : null}
     </>

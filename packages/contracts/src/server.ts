@@ -1735,6 +1735,7 @@ export const ServerLifecycleStreamBridgecodeInstallNoticeEvent = Schema.Struct({
     ]),
     notice: Schema.String,
     next: Schema.optional(Schema.String),
+    retired: Schema.optional(Schema.Boolean),
     gitContext: Schema.optional(Schema.Literals(["root", "inside", "none"])),
     tasks: Schema.optional(
       Schema.Array(

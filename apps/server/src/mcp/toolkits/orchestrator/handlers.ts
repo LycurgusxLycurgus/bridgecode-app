@@ -2,7 +2,6 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
-import { activeRootTask } from "../../../bridgecode/BridgecodeSpine.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
@@ -35,15 +34,6 @@ const handlers = {
   delegate_task: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
-      if (scope.thread) {
-        const task = yield* activeRootTask(scope.thread.threadId);
-        if (task) {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: `Task ${task.slug} is in ${task.state}. Start work through bridgecode_dispatch with the engine's role and criteria, or finish or stop the task first. Use delegate_task only outside an active task.`,
-          });
-        }
-      }
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.delegateTask(scope, input);
     }),

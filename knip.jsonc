@@ -68,8 +68,6 @@
         "scripts/fetch-expo-schema.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
-        "scripts/verify-bridgecode-live.ts",
-        "scripts/snapshot-app-build.ts",
         "src/provider/testFixtures/*.mjs",
         // graphqlgen reads its config.
         "graphql.config.ts",

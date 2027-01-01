@@ -3047,16 +3047,12 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly settingSources?: ReadonlyArray<"user">;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
-  /** A Bridgecode root: the app policy replaces T3's own dispatch instructions. */
-  readonly bridgecodeRoot?: true;
-  readonly settingSources?: ReadonlyArray<"user" | "project">;
-  /** A Bridgecode child: refuses the tools its sandbox does not allow, in every permission mode. */
-  readonly preToolUse?: HookCallback;
   /**
    * The adapter found Claude in Chrome and no explicit choice, so the process starts with
    * CLAUDE_CODE_ENABLE_CFC=1. Claude Code still lets user and managed settings turn it off.
@@ -3160,7 +3156,6 @@ export function makeClaudeQueryOptions(input: {
       : input.environment;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
-    ...(input.settingSources === undefined ? {} : { settingSources: [...input.settingSources] }),
     model: compiledSelection.apiModelId,
     // T3 names threads; a supplied title skips Claude's redundant naming request.
     ...(input.title === undefined ? {} : { title: input.title }),
@@ -3179,6 +3174,7 @@ export function makeClaudeQueryOptions(input: {
         }),
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
+    ...(input.settingSources === undefined ? {} : { settingSources: [...input.settingSources] }),
     ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
     ...(input.disallowedTools === undefined ? {} : { disallowedTools: [...input.disallowedTools] }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
@@ -3219,8 +3215,7 @@ export function makeClaudeQueryOptions(input: {
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
-          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined ||
-          input.bridgecodeRoot !== undefined
+          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
             : t3CodeOrchestrationInstructions({
                 widgetRouting: input.homeWidgetsAvailable === true,
@@ -3234,10 +3229,7 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions ||
-    browserInstructions ||
-    input.onStop !== undefined ||
-    input.preToolUse !== undefined
+    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3259,9 +3251,6 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
-            ...(input.preToolUse === undefined
-              ? {}
-              : { PreToolUse: [{ hooks: [input.preToolUse] }] }),
           },
         }
       : {}),
@@ -16904,13 +16893,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   : undefined,
                 shouldResume,
               ),
-              {
-                threadId: turnInput.appThread.id,
-                cwd: turnInput.runtimePolicy.cwd,
-                delegated: isDelegatedAppThread(turnInput.appThread),
-                worktreePath: turnInput.appThread.worktreePath,
-              },
+              turnInput.runtimePolicy.cwd,
             ),
+            ...(isDelegatedAppThread(turnInput.appThread) &&
+            BridgecodeSpine.belongsToBridgecodeProject(turnInput.runtimePolicy.cwd)
+              ? { settingSources: ["user"] }
+              : {}),
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
             ...(mcpOverrides.allowedTools === undefined
               ? {}
@@ -16937,13 +16925,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
-            ...BridgecodeSpine.claudeQueryOptions({
-              threadId: turnInput.appThread.id,
-              cwd: turnInput.runtimePolicy.cwd,
-              delegated: isDelegatedAppThread(turnInput.appThread),
-              worktreePath: turnInput.appThread.worktreePath,
-              sandboxPolicy: turnInput.runtimePolicy.sandboxPolicy,
-            }),
             claudeInChrome,
           });
           if (shouldResume) {

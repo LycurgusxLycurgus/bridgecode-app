@@ -1,3 +1,4 @@
+import * as BridgecodeSpine from "../bridgecode/BridgecodeSpine.ts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { Quiescence } from "@t3tools/shared/Quiescence";
 import {
@@ -432,10 +433,15 @@ export const layer: Layer.Layer<
             });
           }
           const message = withMessageReferences(storedMessage, loaded.session.value, false);
-          const appContext = yield* McpAppModelContext.forProvider(
-            mcpAppModelContext,
-            input.threadId,
-          );
+          const appContext = [
+            ...(yield* McpAppModelContext.forProvider(mcpAppModelContext, input.threadId)),
+            ...(yield* BridgecodeSpine.turnReminder({
+              threadId: input.threadId,
+              driver: loaded.session.value.driver,
+              isNew: false,
+              message: { ...storedMessage, messageId: storedMessage.id },
+            })),
+          ];
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,

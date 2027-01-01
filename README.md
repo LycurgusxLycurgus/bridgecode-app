@@ -4,7 +4,7 @@ Bridgecode is a harness customization for engineering tasks. It installs an opin
 
 ## Download
 
-**[Download Bridgecode 0.1.17 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.17-engine.12.2/Bridgecode-0.1.17-engine.12.2-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
+**[Download Bridgecode 0.1.18 for Windows x64](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/download/v0.1.18-engine.13/Bridgecode-0.1.18-engine.13-x64.exe)** · [Latest release](https://github.com/LycurgusxLycurgus/bridgecode-app/releases/latest)
 
 The installer is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
 
@@ -14,53 +14,43 @@ macOS and Linux are coming soon. Contributions are welcome. See the [build hando
 
 ## The harness customization
 
-Say you ask an agent to fix a CSV export that drops rows. A passing test tells you what the test covered. You also want to see the product export the file that failed and account for every row. Bridgecode makes that demonstration part of the task.
+You ask an agent to fix a CSV export that drops rows.
+A passing test tells you what the test covered. You still need to know whether
+the export that failed now includes every row.
 
-### Route every task
+Before touching anything, the agent says what it understood and what it plans
+to do, so you can correct it. It uses the result as you would. For the CSV fix,
+that means exporting the data that triggered the bug and checking every row.
 
-| Route            | When it fits                                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| ASSESS           | You want an answer or review without changing anything.                                   |
-| DIRECT           | One known change fits in a single attempt and a way to verify it already exists.          |
-| KNOWN_SOLUTION   | The project or your instructions show how to do the work, and it needs the full workflow. |
-| UNKNOWN_SOLUTION | The approach needs investigation or the result depends on model output.                   |
+When work spans conversations, the agent keeps what you asked for in a goal.
+You can start a new conversation and say “continue.” Each goal goes through
+four phases: understand, make it work, make it lean, and deliver. At the end of
+each phase, a fresh reviewer who has never seen the conversation looks for
+what falls short. The agent fixes what fails and asks for another review.
 
-The last two routes follow **DEFINE → LOOP → GATE → ACCEPT → DONE**.
+### What stays in the project
 
-### DEFINE the finish line
+- `agentic/goals.md` is private. It holds the open goal, your lasting requirements, and what can wait.
+- `agentic/memory.md` points future agents to what they need to know about the product and how it is built.
 
-You set the goals. The agent turns them into a rubric of observable criteria. CORE covers what makes the outcome useful. NON-CORE covers the remaining details. Every required criterion counts at the gate. Once all required CORE criteria pass, the rubric freezes. Changing it takes a re-plan with you.
+### Editions in the app
 
-Each goal gets a run recipe with real input, the command or walkthrough, and the output to inspect. For the export, that might mean comparing the IDs in the downloaded CSV with the IDs in the source data.
+- **Fusion** and **Claude only** both use Claude Code to lead the work.
+- **Codex only** uses Codex to lead the work.
+- **Custom** lets another agent, such as OpenCode, lead. The first conversation adapts Bridgecode to that agent.
 
-### LOOP in shots
+### What the code enforces
 
-A **shot** is one attempt at everything still open, CORE first.
-
-1. **Step back.** Before each shot and after a failure, the agent revisits the whole problem. What caused it? What result would distinguish a real fix from one that only looks right?
-2. **Build and check.** Run type checks, lint, locked checks for rules that must always hold, and affected tests first.
-3. **Run the product.** The engine runs the recipes for open goals and goals touched by the change. Assertions check exact results. Where judgment matters, the agent cites the specified evidence.
-4. **Keep progress.** BEST is the last protected revision. The engine can commit partial progress as long as no established criterion fails. A regression needs repair or a revert to BEST. Reverting preserves the task record.
-
-Expensive work follows signals or waits for the gate. For example, if the same criterion fails twice, the engine suggests a fresh attempt by another agent. A third failure makes that intervention mandatory.
-
-### GATE, ACCEPT and DONE
-
-Once every required criterion passes, the gate normally runs the product end to end and checks the full suite once. Later gates can rerun only failed or changed checks. A fresh, read-only reviewer examines outstanding review items without knowing who wrote the work. A failure sends the task back to the loop.
-
-You see the results and decide whether to accept and merge. The engine checks the quoted answer against your recorded words. A qualified answer prompts a revised question. On yes, the engine fast-forwards the starting branch to BEST when possible.
-
-### What the engine enforces
-
-A single file, `.bridgecode/engine/engine.mjs`, enforces what code can compute. It tracks transitions, records runs and revisions, checks delegate identities and protects established results. You own the goals and final decision.
-
-Builder, reviewer and planner roles can use different models. The Fusion edition supports a Claude lead with Codex delegates. The cheapGPT extension puts cheaper models on the routine roles, and cLoop judges the work with a two-seat council.
+The code records your messages and the review results. It requires the reviews
+to pass in order before it will close a goal. The agent still has to use the
+result and report what it saw. The host starts the fresh reviewer. If it
+cannot start one, the goal stays open.
 
 ## The app
 
 - Open a repository to install the bundled method. Check its status in **Settings → Engine**.
 - Run local Claude Code and Codex sessions with your existing subscriptions. Install and sign in to the agents you use first.
-- Follow a task in one thread. Inspect delegate activity and answer decisions as they come up.
+- Follow a task in one thread. Inspect what the reviewer does and answer decisions as they come up.
 - Use separate worktrees for independent changes and review the diff before accepting.
 
 ## Build from source

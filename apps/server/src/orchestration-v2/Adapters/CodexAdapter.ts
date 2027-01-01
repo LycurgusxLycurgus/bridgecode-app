@@ -1,10 +1,10 @@
+import * as BridgecodeSpine from "../../bridgecode/BridgecodeSpine.ts";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import {
   recordCodexSteers,
   type CodexSteerState,
   type CodexSteerUpdate,
 } from "./CodexSteerReceipts.ts";
-import * as BridgecodeSpine from "../../bridgecode/BridgecodeSpine.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -174,11 +174,7 @@ import {
   codexDecodedAudioBytes,
   isCodexAudio,
 } from "../../provider/CodexAudio.ts";
-import {
-  buildCodexAdditionalContext,
-  type CodexRuntimeInfo,
-  type T3CodeToolAvailability,
-} from "../../provider/CodexDeveloperInstructions.ts";
+import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
   persistableCodexMcpTool,
@@ -1019,8 +1015,6 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
     readonly deviceToolsAvailable?: boolean;
     readonly homeWidgetsAvailable?: boolean;
     readonly subscriptionSharing?: boolean;
-    /** A Bridgecode root thread: its project's policy, not T3's guidance, decides how it delegates. */
-    readonly bridgecodeRoot?: boolean;
     readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
     /** Set only for a model that offers Cyber Access; custom models never do. */
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
@@ -1067,7 +1061,6 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
               nativeSubagents: input.subscriptionSharing !== true,
               homeWidgets: input.homeWidgetsAvailable === true,
             },
-            input.bridgecodeRoot !== true,
           )
         : undefined;
     // Its own entry, so the folder list reaches the model without Bridgecode's MCP tools too.
@@ -1957,28 +1950,9 @@ function codexMcpServerNames(config: {
   };
 }
 
-/** Codex's own agent tools, off for a thread (the same keys the managed runtime launches with). */
-const CODEX_ROOT_NO_SUBAGENTS = {
-  "features.multi_agent": false,
-  "features.multi_agent_v2": false,
-  "agents.enabled": false,
-} as const;
-
-/** The per-turn context a Codex thread receives: T3's guidance, without orchestration for a Bridgecode root. */
-export function codexTurnAdditionalContext(input: {
-  readonly threadId: string;
-  readonly runtime: CodexRuntimeInfo;
-  readonly tools: T3CodeToolAvailability;
-}) {
-  return buildCodexAdditionalContext(
-    input.runtime,
-    input.tools,
-    BridgecodeSpine.rootProject(input.threadId) === undefined,
-  );
-}
-
-/** The thread settings of a Codex `thread/start` (and resume): its cwd, its model, its config. */
-export function codexThreadRuntimeParams(input: {
+function codexThreadRuntimeParams(input: {
+  readonly shellEnvironment: NodeJS.ProcessEnv;
+  readonly workspaceCwd?: string | null | undefined;
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly mcpServerNames?: CodexMcpServerNames;
@@ -1987,7 +1961,6 @@ export function codexThreadRuntimeParams(input: {
   readonly reasoningEffort?: string | undefined;
   readonly backgroundCompaction: boolean;
   readonly lateBackgroundCompaction: boolean;
-  readonly shellEnvironment?: NodeJS.ProcessEnv;
   readonly mcpToolRefresh: boolean;
 }): {
   readonly cwd?: string;
@@ -1995,19 +1968,12 @@ export function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession, threadId } = input;
-  const rootCwd =
-    input.threadId === null
-      ? undefined
-      : (input.runtimePolicy?.cwd ?? BridgecodeSpine.rootProject(input.threadId));
-  const shellEnvironment =
-    input.shellEnvironment === undefined || input.threadId === null || rootCwd == null
-      ? input.shellEnvironment
-      : BridgecodeSpine.bridgecodeEnvironment(input.shellEnvironment, {
-          threadId: input.threadId,
-          cwd: rootCwd,
-          delegated: IdAllocator.isDelegatedTaskThread(input.threadId),
-          worktreePath: null,
-        });
+  const cwd = input.runtimePolicy?.cwd ?? input.workspaceCwd;
+  const shellEnvironment = {
+    ...input.shellEnvironment,
+    ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
+  };
+  const path = BridgecodeSpine.bridgecodeEnvironment(shellEnvironment, cwd).PATH;
   const t3Server =
     mcpSession === undefined
       ? undefined
@@ -2045,6 +2011,11 @@ export function codexThreadRuntimeParams(input: {
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
     config: {
       ...CODEX_THREAD_CONFIG,
+      ...(threadId !== null &&
+      IdAllocator.isDelegatedTaskThread(threadId) &&
+      BridgecodeSpine.belongsToBridgecodeProject(cwd)
+        ? { project_doc_max_bytes: 0 }
+        : {}),
       ...(input.mcpToolRefresh ? CODEX_MCP_TOOL_REFRESH_CONFIG : {}),
       ...(!input.backgroundCompaction
         ? {}
@@ -2054,19 +2025,6 @@ export function codexThreadRuntimeParams(input: {
       ...(input.reasoningEffort === undefined
         ? {}
         : { model_reasoning_effort: input.reasoningEffort }),
-      ...(shellEnvironment?.PATH !== undefined &&
-      shellEnvironment.PATH !== input.shellEnvironment?.PATH
-        ? { "shell_environment_policy.set.PATH": shellEnvironment.PATH }
-        : {}),
-      // A Bridgecode root launches every role through the app's dispatch, never its own agent tool.
-      ...(input.threadId !== null && BridgecodeSpine.rootProject(input.threadId) !== undefined
-        ? CODEX_ROOT_NO_SUBAGENTS
-        : {}),
-      ...(input.threadId !== null &&
-      IdAllocator.isDelegatedTaskThread(input.threadId) &&
-      BridgecodeSpine.belongsToBridgecodeProject(input.runtimePolicy?.cwd)
-        ? { project_doc_max_bytes: 0 }
-        : {}),
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(threadId === null
         ? {}
@@ -2096,6 +2054,9 @@ export function codexThreadRuntimeParams(input: {
                 ]),
             ),
           }),
+      ...(path === undefined || path === shellEnvironment.PATH
+        ? {}
+        : { "shell_environment_policy.set.PATH": path }),
       ...mcpServerConfig,
       // A partial entry for a server Codex has no definition of fails the thread, so only the
       // names its config defines are switched off.
@@ -6587,14 +6548,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         );
 
         yield* client.handleServerNotification("thread/settings/updated", (payload) =>
-          Effect.sync(() => {
-            reroutedThreads.delete(payload.threadId);
-            BridgecodeSpine.observeCodexRecord(
-              payload.threadId,
-              "thread/settings/updated",
-              payload,
-            );
-          }).pipe(
+          Effect.sync(() => reroutedThreads.delete(payload.threadId)).pipe(
             Effect.andThen(
               updateSubagentSelection(
                 payload.threadId,
@@ -6609,7 +6563,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           Effect.sync(() => {
             reroutedTurnModels.set(payload.turnId, payload.toModel);
             reroutedThreads.add(payload.threadId);
-            BridgecodeSpine.observeCodexRecord(payload.threadId, "model/rerouted", payload);
           }).pipe(Effect.andThen(updateSubagentSelection(payload.threadId, payload.toModel))),
         );
 
@@ -6683,20 +6636,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
 
         yield* client.handleServerNotification("turn/started", (payload) =>
           Effect.gen(function* () {
-            // A Bridgecode child's identity is Codex's own thread settings once the turn applied
-            // its overrides; read off the notification reader so it can read the response.
-            if (BridgecodeSpine.followsCodexThread(payload.threadId))
-              yield* client
-                .request("thread/read", { threadId: payload.threadId, includeTurns: false })
-                .pipe(
-                  Effect.tap((response) =>
-                    Effect.sync(() =>
-                      BridgecodeSpine.observeCodexRecord(payload.threadId, "thread/read", response),
-                    ),
-                  ),
-                  Effect.ignore,
-                  Effect.forkIn(scope, { startImmediately: true }),
-                );
             const context = (yield* Ref.get(activeTurns)).get(payload.turn.id);
             if (context !== undefined) {
               if (context.nativeStartReady !== undefined) {
@@ -9599,6 +9538,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   shellEnvironment: resolvedRuntime?.environment ?? adapterOptions.environment,
+                  workspaceCwd: turnInput.runtimePolicy.cwd,
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   mcpToolRefresh: supportsMcpToolRefresh,
@@ -9629,7 +9569,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 (flags) => flags.homeWidgets,
               ),
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,
-              bridgecodeRoot: BridgecodeSpine.rootProject(turnInput.threadId) !== undefined,
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
             });
@@ -10072,6 +10011,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                         Effect.all([
                           readThreadMcpSession(providerThread.appThreadId, cwd, names),
                           Effect.succeed(names),
+                          Effect.succeed(cwd),
                         ]),
                       ),
                     ),
@@ -10079,7 +10019,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ),
                 backgroundCompactionEnabled,
               ]).pipe(
-                Effect.flatMap(([[mcpSession, mcpServerNames], backgroundCompaction]) =>
+                Effect.flatMap(([[mcpSession, mcpServerNames, cwd], backgroundCompaction]) =>
                   resumeNativeThread(threadId, mcpServerNames, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
@@ -10088,6 +10028,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                       lateBackgroundCompaction: supportsCompactionThreshold,
                       mcpToolRefresh: supportsMcpToolRefresh,
                       threadId: providerThread.appThreadId,
+                      ...(cwd === undefined ? {} : { workspaceCwd: cwd }),
                       mcpSession,
                       mcpServerNames,
                     }),
@@ -10325,13 +10266,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               ),
               Effect.tap((response) => {
                 appThreadByNativeThread.set(response.thread.id, threadInput.threadId);
-                BridgecodeSpine.observeCodexRecord(
-                  response.thread.id,
-                  "thread/start",
-                  response,
-                  threadInput.runtimePolicy.cwd,
-                  threadInput.threadId,
-                );
                 return reportStartupPhase().pipe(
                   Effect.andThen(reportMcpStartup(response.thread.id)),
                 );
@@ -11767,6 +11701,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
                     shellEnvironment: resolvedRuntime?.environment ?? adapterOptions.environment,
+                    workspaceCwd: cwd,
                     backgroundCompaction: asyncCompaction,
                     lateBackgroundCompaction: supportsCompactionThreshold,
                     mcpToolRefresh: supportsMcpToolRefresh,

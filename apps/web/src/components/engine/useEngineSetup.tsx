@@ -11,13 +11,10 @@ import { useStartTaskContinuations } from "../../hooks/useStartTaskContinuations
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import {
-  CHOICE_PARTS,
   choiceUnavailable,
   defaultChoice,
-  extensionsOf,
-  withChoice,
+  showBridgecodeRetirement,
   type Choice,
-  type ChoicePart,
 } from "../BridgecodeSetup";
 import { TaskFatePicker, type Fates, type HeldTask } from "../TaskFatePicker";
 import { Button } from "../ui/button";
@@ -30,45 +27,34 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import {
-  customRoles,
-  rolesAfterChange,
-  sameRoles,
-  type RoleId,
-  type RoleModel,
-  type RoleModels,
-} from "./engineRoles";
-
 export type EngineReport = {
   readonly installedVersion: string | null;
   readonly bundledVersion: string;
   readonly edition: string | null;
-  readonly extensions: readonly string[];
-  readonly roles: Record<string, unknown>;
   readonly doctor: unknown;
-  readonly tasks: string;
   /** With Custom: whether its agent finished adapting Bridgecode. */
   readonly harness?: "unfinished" | "finished" | null | undefined;
 };
 export type EngineAction = "install" | "repair" | "update" | "change" | "remove";
 
-/** The installed setup, as the choices that produce it. */
-export function installedChoice({ installedVersion, edition, extensions }: EngineReport): Choice {
+function installedChoice({ installedVersion, edition }: EngineReport): Choice {
   if (installedVersion === null) return defaultChoice;
-  return {
-    edition:
-      edition === "claude" || edition === "codex" || edition === "custom" ? edition : "fusion",
-    cheap: extensions.includes("cheapgpt-cheap-100")
-      ? "cheap-100"
-      : extensions.includes("cheapgpt-cheap")
-        ? "cheap"
-        : "off",
-    council: extensions.includes("cloop-high")
-      ? "high"
-      : extensions.includes("cloop-town")
-        ? "town"
-        : "off",
-  };
+  return edition === "claude" || edition === "codex" || edition === "custom"
+    ? edition
+    : defaultChoice;
+}
+
+function isOlderVersion(installed: string, bundled: string): boolean {
+  const version = /^(\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
+  const current = version.exec(installed);
+  const next = version.exec(bundled);
+  if (!current) return true;
+  if (!next) return false;
+  for (let i = 1; i <= 3; i++) {
+    const difference = Number(current[i]) - Number(next[i]);
+    if (difference !== 0) return difference < 0;
+  }
+  return false;
 }
 
 const NO_REPORT = Atom.make(AsyncResult.success(null));
@@ -94,7 +80,7 @@ export function useEngineReport(environmentId: EnvironmentId | null, projectRoot
 type SetupState = {
   /** The project this state is about: another one starts clean. */
   readonly key: string;
-  readonly draft: { readonly choice: Choice; readonly roles: RoleModels } | null;
+  readonly draft: Choice | null;
   readonly removing: boolean;
   /** The report an applied change replaces. The draft stays on screen until the next one comes. */
   readonly applied: EngineReport | null;
@@ -140,17 +126,16 @@ export function useEngineSetup(
     setStored((previous) => ({ ...(previous.key === key ? previous : clean(key)), ...patch }));
 
   const current = report === null ? defaultChoice : installedChoice(report);
-  const currentRoles = report === null ? {} : customRoles(report.roles);
   const settling = state.applied !== null && state.applied === report;
   const draft = state.applied !== null && !settling ? null : state.draft;
-  const choice = draft?.choice ?? current;
-  const roles: RoleModels = draft?.roles ?? currentRoles;
-  const installed = report !== null && report.installedVersion !== null;
-  const changed =
-    !settling &&
-    (CHOICE_PARTS.some((part) => choice[part] !== current[part]) ||
-      !sameRoles(roles, currentRoles));
-  const outdated = installed && report.installedVersion !== report.bundledVersion;
+  const choice = draft ?? current;
+  const installedVersion = report?.installedVersion ?? null;
+  const installed = installedVersion !== null;
+  const changed = !settling && choice !== current;
+  const outdated =
+    report !== null &&
+    installedVersion !== null &&
+    isOlderVersion(installedVersion, report.bundledVersion);
   const busy = state.pending !== null || state.held !== null;
   // One main action at a time: install what is missing, apply what changed, or update what is old.
   const action: EngineAction | null =
@@ -167,9 +152,7 @@ export function useEngineSetup(
               : null;
   // Only a setup about to be written has to run; an update or a removal keeps or ends this one.
   const reason =
-    action === "install" || action === "change"
-      ? choiceUnavailable(m, providers, choice, roles)
-      : null;
+    action === "install" || action === "change" ? choiceUnavailable(m, providers, choice) : null;
 
   const run = async (next: EngineAction, tasks?: readonly HeldTask[]) => {
     if (environmentId === null || projectRoot === null) return;
@@ -178,9 +161,7 @@ export function useEngineSetup(
     const target = { environmentId, input: { projectRoot, ...(fates ? { fates } : {}) } };
     const setup = {
       projectRoot,
-      edition: choice.edition,
-      extensions: extensionsOf(choice),
-      roles: roles as Record<string, RoleModel>,
+      edition: choice,
     };
     const response =
       next === "install"
@@ -212,6 +193,7 @@ export function useEngineSetup(
       return;
     }
     const { value } = response;
+    if (value.retired) showBridgecodeRetirement(m, environmentId, projectRoot);
     if (value.state === "update-held" && next !== "install") {
       update({
         pending: null,
@@ -232,7 +214,7 @@ export function useEngineSetup(
     refresh();
     try {
       const continuations = value.continuations ?? [];
-      if (choice.edition === "custom" && leadSelection && (next === "install" || next === "change"))
+      if (choice === "custom" && leadSelection && (next === "install" || next === "change"))
         await startContinuations(environmentId, projectRoot, continuations, leadSelection);
       else await startContinuations(environmentId, projectRoot, continuations);
     } catch {
@@ -249,7 +231,6 @@ export function useEngineSetup(
     providers,
     current,
     choice,
-    roles,
     installed,
     outdated,
     changed,
@@ -258,24 +239,13 @@ export function useEngineSetup(
     harness: changed || settling || state.removing ? null : (report?.harness ?? null),
     reason,
     busy,
-    /** The user's own models are about to replace recommended ones. */
-    customizing: changed && !sameRoles(roles, currentRoles) && Object.keys(roles).length > 0,
     pending: state.pending,
     message: state.message,
     failed: state.failed,
     held: state.held,
     fates: state.fates,
     run: (next: EngineAction) => void run(next),
-    setPart: (part: ChoicePart, value: string) => {
-      const next = withChoice(choice, part, value);
-      prepare({ choice: next, roles: rolesAfterChange(choice, next, roles) });
-    },
-    /** Null gives the role back to the setup's own model. */
-    setRole: (role: RoleId, model: RoleModel | null) => {
-      const { [role]: _previous, ...others } = roles;
-      prepare({ choice, roles: model === null ? others : { ...others, [role]: model } });
-    },
-    resetRoles: () => prepare({ choice, roles: {} }),
+    setChoice: prepare,
     askRemove: () => update({ removing: true, draft: null, applied: null, message: "" }),
     discard: () => update({ draft: null, applied: null, removing: false, message: "" }),
     setFates: (fates: Fates) => update({ fates }),

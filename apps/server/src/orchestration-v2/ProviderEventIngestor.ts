@@ -1,3 +1,4 @@
+import { noteCompaction } from "../bridgecode/BridgecodeSpine.ts";
 import {
   NodeId,
   CommandId,
@@ -22,7 +23,6 @@ import {
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import * as BridgecodeSpine from "../bridgecode/BridgecodeSpine.ts";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -230,22 +230,6 @@ export interface ProviderEventIngestInput {
   readonly rawEventId?: RawEventId;
   readonly event: ProviderAdapter.ProviderAdapterEvent;
   readonly analyticsContext?: ProviderTurnAnalyticsContext;
-}
-
-/** Claude's continuation identity records the canonical home used by this instance. */
-export function claudeConfigDirOf(
-  instance:
-    | {
-        readonly driverKind: string;
-        readonly continuationIdentity: { readonly continuationKey: string };
-      }
-    | undefined,
-): string | undefined {
-  const prefix = "claude:home:";
-  return instance?.driverKind === "claudeAgent" &&
-    instance.continuationIdentity.continuationKey.startsWith(prefix)
-    ? instance.continuationIdentity.continuationKey.slice(prefix.length)
-    : undefined;
 }
 
 export interface ProviderEventIngestorV2Shape {
@@ -1046,48 +1030,6 @@ export const layer: Layer.Layer<
           ),
       );
 
-    // A Bridgecode child's provider events, failures, identity and final reply land in its call's
-    // run directory. Only delegated task threads can be one; their checkout never changes. An
-    // in-place child has no worktree: the spine knows it from its launch or its turn's policy.
-    const bridgecodeWorktrees = new Map<string, string | null>();
-    const mirrorBridgecodeEvent = Effect.fn("ProviderEventIngestor.mirrorBridgecodeEvent")(
-      function* (input: ProviderEventIngestInput) {
-        const threadId = BridgecodeSpine.eventThreadId(input.event) ?? input.threadId;
-        let worktreePath: string | null = null;
-        const delegated = IdAllocator.isDelegatedTaskThread(ThreadId.make(threadId));
-        if (delegated) {
-          const known = bridgecodeWorktrees.get(threadId);
-          if (known === undefined) {
-            const thread = yield* projections.findThread(ThreadId.make(threadId));
-            worktreePath = thread?.worktreePath ?? null;
-            if (thread !== null) {
-              if (bridgecodeWorktrees.size >= 1_000) bridgecodeWorktrees.clear();
-              bridgecodeWorktrees.set(threadId, worktreePath);
-            }
-          } else {
-            worktreePath = known;
-          }
-        }
-        const time = DateTime.formatIso(yield* DateTime.now);
-        const instance =
-          input.event.driver === "claudeAgent" && delegated
-            ? yield* instances.getInstance(input.providerInstanceId)
-            : undefined;
-        const claudeConfigDir = claudeConfigDirOf(instance);
-        BridgecodeSpine.mirrorProviderEvent({
-          cwd: worktreePath,
-          worktreePath,
-          time,
-          event: input.event,
-          threadId,
-          ...(claudeConfigDir === undefined ? {} : { claudeConfigDir }),
-        });
-      },
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Could not record a Bridgecode child's event", { cause }),
-      ),
-    );
-
     return ProviderEventIngestorV2.of({
       normalize,
       ingestNormalized:
@@ -1164,12 +1106,17 @@ export const layer: Layer.Layer<
           },
           (effect, input) =>
             effect.pipe(
-              Effect.tap(() => mirrorBridgecodeEvent(input)),
               Effect.tap((storedEvents) =>
                 Effect.gen(function* () {
                   if (storedEvents.length === 0) return;
-                  // Native children report their final failure without a root terminal.
                   const { event } = input;
+                  if (
+                    event.type === "turn_item.updated" &&
+                    event.turnItem.type === "compaction" &&
+                    event.turnItem.status === "completed"
+                  )
+                    noteCompaction(event.turnItem.threadId);
+                  // Native children report their final failure without a root terminal.
                   const terminal =
                     event.type === "turn_item.updated" &&
                     event.retryModel &&

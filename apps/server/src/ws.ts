@@ -64,7 +64,6 @@ import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
-  isDelegatedAppThread,
   type OrchestrationV2Command,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ThreadProjection,
@@ -3242,9 +3241,6 @@ export const layerOrchestrationDispatchWsRpc = (options: {
       >();
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
-      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-      const projectService = yield* ProjectService.ProjectService;
-      const config = yield* ServerConfig.ServerConfig;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
         const usage = commandFeatureUsage(command);
@@ -3283,12 +3279,6 @@ export const layerOrchestrationDispatchWsRpc = (options: {
               : {}),
           }).pipe(
             Effect.andThen(
-              Effect.sync(() => {
-                if (command.type === "message.dispatch" && BridgecodeSpine.signsReceipt(command))
-                  BridgecodeSpine.beginTurnStatus(command.messageId);
-              }),
-            ),
-            Effect.andThen(
               startup
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
@@ -3316,41 +3306,6 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                 .pipe(
                   Effect.tap((result) =>
                     result.replayed ? Effect.void : recordClientCommandAnalytics(command),
-                  ),
-                  // Only the user's own words, typed on this desktop, get a Bridgecode receipt.
-                  Effect.tap((result) =>
-                    result.replayed ||
-                    command.type !== "message.dispatch" ||
-                    !BridgecodeSpine.signsReceipt(command)
-                      ? Effect.void
-                      : Effect.gen(function* () {
-                          if (BridgecodeSpine.rootProject(command.threadId) === undefined) {
-                            const { thread } = yield* threadManagement.getThreadRecords(
-                              command.threadId,
-                              [],
-                            );
-                            const project = yield* projectService.getById(thread.projectId);
-                            if (Option.isSome(project))
-                              BridgecodeSpine.bridgecodeRootFor({
-                                threadId: command.threadId,
-                                cwd: project.value.workspaceRoot,
-                                delegated: isDelegatedAppThread(thread),
-                                worktreePath: thread.worktreePath,
-                              });
-                          }
-                          yield* BridgecodeSpine.signUserReply({
-                            stateDir: config.stateDir,
-                            threadId: command.threadId,
-                            text: command.text,
-                            messageId: command.messageId,
-                          });
-                        }).pipe(Effect.ignoreCause({ log: true })),
-                  ),
-                  Effect.ensuring(
-                    Effect.sync(() => {
-                      if (command.type === "message.dispatch")
-                        BridgecodeSpine.finishTurnStatus(command.messageId);
-                    }),
                   ),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
@@ -4856,6 +4811,7 @@ const layerWsRpc = (
                 projectRoot: project.value.workspaceRoot,
                 state: notice.state,
                 notice: notice.notice,
+                ...(notice.retired === undefined ? {} : { retired: notice.retired }),
                 ...(notice.tasks === undefined ? {} : { tasks: notice.tasks }),
                 ...(notice.continuations === undefined
                   ? {}
@@ -4881,13 +4837,12 @@ const layerWsRpc = (
                 stateDir: config.stateDir,
                 projectRoot: project.value.workspaceRoot,
                 edition: input.edition,
-                extensions: input.extensions,
-                roles: input.roles,
               });
               const payload = {
                 projectRoot: project.value.workspaceRoot,
                 state: notice.state,
                 notice: notice.notice,
+                ...(notice.retired === undefined ? {} : { retired: notice.retired }),
                 ...(notice.state === "ready" ? {} : { next: notice.next }),
               };
               yield* lifecycleEvents.publish({
@@ -4918,6 +4873,7 @@ const layerWsRpc = (
               projectRoot: project.value.workspaceRoot,
               state: notice.state,
               notice: notice.notice,
+              ...(notice.retired === undefined ? {} : { retired: notice.retired }),
               ...(notice.tasks === undefined ? {} : { tasks: notice.tasks }),
               ...(notice.continuations === undefined
                 ? {}
@@ -5498,6 +5454,10 @@ export const makeWsRoute = <E, R>(
 
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    yield* Effect.sync(() => BridgecodeSpine.prepareBridgecodeBin(config.stateDir)).pipe(
+      Effect.ignoreCause({ log: true, message: "Could not prepare Bridgecode" }),
+    );
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;

@@ -6,9 +6,8 @@
 #   BUILD_VERSION      the name of the build, needed when it is built
 #   T3_UPDATE_EARLIER  the earlier app's folder: the installed one, unless the new app is installed already
 #   T3_UPDATE_DATABASE a database the earlier app wrote; it is only read
-#   BRIDGE_EVAL        Bridge-eval's core folder; set it only when the engine changed, to run its application too
 # Types are not checked again: the whole-repo `vp check` of the guide's step 4 is clean by now.
-# C1, C2 and C4 are asserted. C3 is read in home.txt, C5 in tests.txt and C6 in hosts.txt.
+# C1 and C2 are asserted, C4 is used by hand. C3 is read in home.txt, C5 in tests.txt and C6 in hosts.txt.
 cd "$(dirname "$0")/../.." || exit 1
 root=$PWD
 out=$root/temporary/t3-updates/g26
@@ -101,36 +100,5 @@ build() {
 node scripts/contracts/t3-update-home.mjs "$earlier" "$app" "$database" "$out" || r=1
 ended "saved data, forward and back"
 
-# A walk is long and holds for the exact app it ran on, so it runs once per build.
-build=$(sha256sum "$app/resources/server.asar" | cut -c1-12)
-# A failed attempt keeps its evidence, and the next one starts in an empty folder.
-aside() { [ ! -e "$1" ] || mv "$1" "$1-failed-$(date +%m%d-%H%M%S)"; }
-walk() { # name, arguments...
-  local name=$1 to="$out/walk-$1-$build"
-  shift
-  [ -f "$to/passed" ] && return 0
-  aside "$to"
-  (cd apps/server && node scripts/verify-bridgecode-live.ts --app "$app" --out "$to" --timeout 2400 "$@") > "$out/walk-$name.log" 2>&1 && touch "$to/passed"
-}
-live=0
-walk claude --root claude --root-model claude-sonnet-5-5 --root-effort medium --roles "$root/scripts/contracts/engine-467-walk-roles.json" &
-a=$!
-walk codex --root codex --root-model gpt-6.1-terra --root-effort medium &
-b=$!
-wait "$a" || live=1
-wait "$b" || live=1
-ended "Claude and Codex tasks"
-# The Bridge-eval application, alone, because a busy computer can freeze the app.
-if [ -n "${BRIDGE_EVAL:-}" ]; then
-  trial=$out/trial-$build
-  [ -s "$trial/AUDIT.md" ] || {
-    aside "$trial"
-    bash scripts/contracts/t3-update-application.sh "$app" "$trial" > "$out/application.log" 2>&1
-  }
-  ended "Bridge-eval application"
-  [ -s "$trial/AUDIT.md" ] && grep -q '"failed": false' "$trial/verdict.json" || live=1
-else
-  echo "Skipped Bridge-eval application (BRIDGE_EVAL is unset or empty)"
-fi
-if [ "$live" = 0 ]; then echo "PASS G26.C4"; else echo "FAIL G26.C4"; r=1; fi
+# G26.C4, a real conversation with Claude and another with Codex, is done by hand: step 5 of the guide.
 exit "$r"
