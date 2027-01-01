@@ -126,7 +126,9 @@ export function rolesAfterChange(before: Choice, after: Choice, roles: RoleModel
       const codex = model.startsWith("gpt-");
       if (codex ? after.edition === "claude" : after.edition === "codex") return false;
       const id = role as RoleId;
+      // Custom recommends nothing, so leaving it says nothing of what the user had before it.
       return (
+        before.edition === "custom" ||
         JSON.stringify(recommendedFor(before, id)) === JSON.stringify(recommendedFor(after, id))
       );
     }),
