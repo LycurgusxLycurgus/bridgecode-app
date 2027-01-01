@@ -371,17 +371,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   return (
     <Popover
       open={isMenuOpen}
-      onOpenChange={(open, details) => {
-        // The Engine button beside the trigger opens and closes this same menu by itself.
-        const target = details.event.target;
-        if (
-          details.reason === "outside-press" &&
-          target instanceof Element &&
-          target.closest("[data-composer-engine]")
-        ) {
-          details.cancel();
-          return;
-        }
+      onOpenChange={(open) => {
         if (props.disabled) {
           setIsMenuOpen(false);
           return;

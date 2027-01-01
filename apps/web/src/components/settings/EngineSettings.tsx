@@ -435,7 +435,7 @@ export function EngineReportView({
       {Object.keys(report.roles).length > 0 ? (
         <SettingsSection
           title={gt`Models by role`}
-          description={gt`Set by the edition, Cheap and the council. Change one from Engine, in the message box.`}
+          description={gt`Set by the edition, Cheap and the council. Change one from Engine, in the model menu.`}
         >
           {Object.entries(report.roles).map(([role, value]) => {
             const rows = (Array.isArray(value) ? value : [value]) as readonly RoleRow[];

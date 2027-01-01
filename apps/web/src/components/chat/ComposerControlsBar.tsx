@@ -7,7 +7,7 @@ import { useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
-import { ComposerEngineButton, ComposerEngineView, EngineFooterButton } from "./ComposerEngine";
+import { ComposerEngineView, EngineFooterButton } from "./ComposerEngine";
 import { HeldTasksDialog, useEngineSetup } from "../engine/useEngineSetup";
 import {
   ComposerFooterModeControls,
@@ -302,16 +302,6 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-      <ComposerEngineButton
-        setup={engine}
-        size={controlSize}
-        open={engineOpen}
-        disabled={providerCatalogPending || isSendBusy}
-        onClick={() => {
-          setEngineView(!engineOpen);
-          onModelPickerOpenChange(!engineOpen);
-        }}
-      />
       <HeldTasksDialog setup={engine} />
       <>
         {restingBlockDefs.map((def, index) => {

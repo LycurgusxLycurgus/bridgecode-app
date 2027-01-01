@@ -19,9 +19,7 @@ import {
 } from "../engine/engineRoles";
 import type { EngineSetup } from "../engine/useEngineSetup";
 import { Button } from "../ui/button";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
-import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
 /** The mark is lit where the engine is installed and dim where it is not. */
@@ -33,46 +31,6 @@ function useEngineStatus(setup: EngineSetup) {
   if (setup.report === null)
     return setup.loading ? gt`Checking the engine…` : gt`Engine: no project open`;
   return setup.installed ? gt`Engine: installed` : gt`Engine: not installed`;
-}
-
-/** Beside the model in the composer. Unlike permissions it never hides, as the model never does. */
-export function ComposerEngineButton(props: {
-  setup: EngineSetup;
-  size: ComposerControlSize;
-  open: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  const status = useEngineStatus(props.setup);
-  return (
-    <SharedTooltipTrigger
-      render={
-        <ComposerControl
-          size={props.size}
-          data-composer-engine
-          data-engine-installed={props.setup.installed || undefined}
-          aria-label={status}
-          aria-haspopup="dialog"
-          aria-expanded={props.open}
-          disabled={props.disabled}
-          className={cn("ps-1.5", props.open && "bg-accent text-foreground")}
-          onClick={props.onClick}
-        />
-      }
-      label={status}
-    >
-      <BridgecodeMark
-        aria-hidden="true"
-        data-composer-control-icon
-        className={cn(props.size === "xs" ? "size-3" : "size-4", markState(props.setup))}
-      />
-      {props.size === "xs" ? null : (
-        <span className={props.setup.installed ? undefined : "text-muted-foreground"}>
-          <T>Engine</T>
-        </span>
-      )}
-    </SharedTooltipTrigger>
-  );
 }
 
 /** In the model menu's footer, at the left of permissions: turns the menu into the engine view. */
