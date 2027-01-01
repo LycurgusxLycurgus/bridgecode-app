@@ -274,3 +274,36 @@ it.effect("an update that stops deletes nothing of a task marked as not needed",
     }),
   ),
 );
+
+it.effect("repair keeps a command the owner added beside Bridgecode's hook", () =>
+  fixture((installer, projectRoot) =>
+    Effect.gen(function* () {
+      const made = NodeChildProcess.spawnSync(
+        process.execPath,
+        [
+          NodePath.join(packageRoot, "bin/bridgecode.mjs"),
+          "install",
+          "--edition",
+          "claude",
+          "--hooks",
+          "--project",
+          projectRoot,
+        ],
+        { cwd: projectRoot, encoding: "utf8" },
+      );
+      assert.strictEqual(made.status, 0, made.stderr);
+      const file = NodePath.join(projectRoot, ".claude/settings.json");
+      const clean = NodeFS.readFileSync(file, "utf8");
+      const config = JSON.parse(clean);
+      config.hooks.UserPromptSubmit[0].hooks.push({ type: "command", command: "echo mine" });
+      NodeFS.writeFileSync(file, JSON.stringify(config));
+      ready(yield* installer.repair({ projectRoot }));
+      const after = NodeFS.readFileSync(file, "utf8");
+      assert.include(after, "echo mine");
+      assert.strictEqual(
+        after.split("bridgecode-turn.mjs").length,
+        clean.split("bridgecode-turn.mjs").length,
+      );
+    }),
+  ),
+);

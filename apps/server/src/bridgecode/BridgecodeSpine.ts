@@ -301,11 +301,18 @@ const newerFailure = (root: string) => {
 };
 
 const HOOK_CONFIGS = [".codex/hooks.json", ".claude/settings.json"];
-/** The hook configuration without Bridgecode's entries, or null when nothing else is in it. */
+/** The hook configuration without Bridgecode's command, or null when nothing else is in it. */
 const withoutOurHooks = (text: string): string | null => {
-  const config = JSON.parse(text) as { hooks?: Record<string, unknown[]> };
-  for (const [event, entries] of Object.entries(config.hooks ?? {})) {
-    const others = entries.filter((e) => !JSON.stringify(e).includes("bridgecode-turn.mjs"));
+  type Group = { hooks?: unknown[] };
+  const config = JSON.parse(text) as { hooks?: Record<string, Group[]> };
+  const ours = (value: unknown) => JSON.stringify(value).includes("bridgecode-turn.mjs");
+  for (const [event, groups] of Object.entries(config.hooks ?? {})) {
+    // A group may also hold commands the owner added beside ours.
+    const others = groups.flatMap((group) => {
+      if (!ours(group)) return [group];
+      const hooks = (group.hooks ?? []).filter((hook) => !ours(hook));
+      return hooks.length > 0 ? [{ ...group, hooks }] : [];
+    });
     if (others.length) config.hooks![event] = others;
     else delete config.hooks![event];
   }
