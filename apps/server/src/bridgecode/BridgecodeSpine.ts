@@ -87,11 +87,11 @@ const runProcess = (
 const git = (cwd: string, ...args: ReadonlyArray<string>) => runProcess("git", args, cwd);
 export const isBridgecodeProject = (cwd: string): boolean => installedVersion(cwd) !== null;
 
-/** An installation in this directory, its ancestors, or the repository's main checkout. */
-export function belongsToBridgecodeProject(cwd: string | null | undefined): boolean {
-  if (cwd == null) return false;
+/** The folder with the installation: this one, an ancestor, or the repository's main checkout. */
+function bridgecodeProjectOf(cwd: string | null | undefined): string | null {
+  if (cwd == null) return null;
   for (let dir = NodePath.resolve(cwd); ; dir = NodePath.dirname(dir)) {
-    if (NodeFS.existsSync(NodePath.join(dir, ".bridgecode", "installation.json"))) return true;
+    if (NodeFS.existsSync(NodePath.join(dir, ".bridgecode", "installation.json"))) return dir;
     if (NodePath.dirname(dir) === dir) break;
   }
   const common = NodeChildProcess.spawnSync(
@@ -103,13 +103,16 @@ export function belongsToBridgecodeProject(cwd: string | null | undefined): bool
       windowsHide: true,
     },
   );
-  if (common.status !== 0) return false;
+  if (common.status !== 0) return null;
   const gitDir = common.stdout.trim();
-  return (
-    NodePath.basename(gitDir).toLowerCase() === ".git" &&
-    NodeFS.existsSync(NodePath.join(NodePath.dirname(gitDir), ".bridgecode", "installation.json"))
-  );
+  const main = NodePath.resolve(NodePath.dirname(gitDir));
+  return NodePath.basename(gitDir).toLowerCase() === ".git" &&
+    NodeFS.existsSync(NodePath.join(main, ".bridgecode", "installation.json"))
+    ? main
+    : null;
 }
+export const belongsToBridgecodeProject = (cwd: string | null | undefined): boolean =>
+  bridgecodeProjectOf(cwd) !== null;
 export type HeldTask = { readonly slug: string; readonly goal: string; readonly state: string };
 export type TaskFate = { readonly slug: string; readonly fate: "now" | "later" | "not-needed" };
 export type TaskContinuation = {
@@ -1021,14 +1024,16 @@ const codexApprovedHook = (cwd: string): boolean => {
   return config.toLowerCase().includes(hook.toLowerCase());
 };
 
-/** The folder each conversation of the owner works in, known once its turn starts. */
-const turnFolders = new Map<string, string>();
+/** The folder each conversation of the owner works in and its project, known once a turn starts. */
+type TurnFolder = { readonly cwd: string; readonly project: string };
+const turnFolders = new Map<string, TurnFolder>();
 export const turnStarts = (
   thread: Parameters<typeof isDelegatedAppThread>[0] & { readonly id: string },
   cwd: string | null,
 ): void => {
-  if (cwd === null || isDelegatedAppThread(thread)) turnFolders.delete(thread.id);
-  else turnFolders.set(thread.id, cwd);
+  const project = isDelegatedAppThread(thread) ? null : bridgecodeProjectOf(cwd);
+  if (cwd === null || project === null) turnFolders.delete(thread.id);
+  else turnFolders.set(thread.id, { cwd: NodePath.resolve(cwd), project });
 };
 
 const reminded = new Set<string>();
@@ -1051,8 +1056,8 @@ export const turnReminder = Effect.fn("BridgecodeSpine.turnReminder")(function* 
   };
 }) {
   const { driver, message, threadId } = input;
-  const cwd = turnFolders.get(threadId);
-  if (turnHook === undefined || cwd === undefined || !isBridgecodeProject(cwd)) return [];
+  const folder = turnFolders.get(threadId);
+  if (turnHook === undefined || folder === undefined) return [];
   if (driver !== "codex" && driver !== "claudeAgent") return [];
   const others = [
     message.senderThreadId,
@@ -1069,7 +1074,7 @@ export const turnReminder = Effect.fn("BridgecodeSpine.turnReminder")(function* 
   reminded.add(message.messageId);
   const script = turnHook;
   const text = yield* ownerReminder({
-    cwd,
+    folder,
     threadId,
     driver,
     isNew: input.isNew,
@@ -1079,7 +1084,9 @@ export const turnReminder = Effect.fn("BridgecodeSpine.turnReminder")(function* 
   return text === "" ? [] : [{ key: `bridgecode_turn_${message.messageId}`, text }];
 });
 /** True when the project's own hook runs in this agent, so the app stays out. */
-const hasNativeHook = (cwd: string, driver: string): boolean => {
+const hasNativeHook = ({ cwd, project }: TurnFolder, driver: string): boolean => {
+  // An agent reads the hooks of the folder it works in, not those of the main checkout.
+  if (cwd !== project) return false;
   const installation = choiceMetadata(cwd);
   const edition = installation?.edition;
   return (
@@ -1091,14 +1098,15 @@ const hasNativeHook = (cwd: string, driver: string): boolean => {
 };
 
 const runHook = Effect.fn("BridgecodeSpine.hook")(function* (
-  input: { readonly cwd: string; readonly threadId: string; readonly script: string },
+  input: { readonly folder: TurnFolder; readonly threadId: string; readonly script: string },
   event:
     | { hook_event_name: "UserPromptSubmit"; prompt: string }
     | { hook_event_name: "SessionStart"; source: "startup" | "compact" },
 ) {
-  const { cwd, threadId } = input;
-  const result = yield* runProcess(process.execPath, [input.script], cwd, {
-    text: JSON.stringify({ ...event, cwd, session_id: threadId }),
+  const { threadId } = input;
+  const { cwd, project } = input.folder;
+  const result = yield* runProcess(process.execPath, [input.script], project, {
+    text: JSON.stringify({ ...event, cwd: project, session_id: threadId }),
     timeout: 10_000,
   });
   if (result.status !== 0) {
@@ -1114,8 +1122,11 @@ const runHook = Effect.fn("BridgecodeSpine.hook")(function* (
     yield* Effect.logWarning(output.systemMessage, { threadId });
     return output.systemMessage;
   }
-  if (typeof output?.hookSpecificOutput?.additionalContext === "string")
-    return output.hookSpecificOutput.additionalContext;
+  const context = output?.hookSpecificOutput?.additionalContext;
+  if (typeof context === "string")
+    return cwd === project
+      ? context
+      : `Bridgecode's own files and agentic/ for this work are in ${project}.\n\n${context}`;
   yield* Effect.logWarning("Bridgecode hook returned unexpected JSON", { threadId });
   return "";
 });
@@ -1124,26 +1135,26 @@ const runHook = Effect.fn("BridgecodeSpine.hook")(function* (
 export const afterClaudeCompaction = Effect.fn("BridgecodeSpine.afterClaudeCompaction")(function* (
   threadId: string,
 ) {
-  const cwd = turnFolders.get(threadId);
+  const folder = turnFolders.get(threadId);
   const script = turnHook;
-  if (script === undefined || cwd === undefined || !isBridgecodeProject(cwd)) return "";
-  if (hasNativeHook(cwd, "claudeAgent")) return "";
+  if (script === undefined || folder === undefined) return "";
+  if (hasNativeHook(folder, "claudeAgent")) return "";
   return yield* runHook(
-    { cwd, threadId, script },
+    { folder, threadId, script },
     { hook_event_name: "SessionStart", source: "compact" },
   );
 });
 
 const ownerReminder = Effect.fn("BridgecodeSpine.ownerReminder")(function* (input: {
-  readonly cwd: string;
+  readonly folder: TurnFolder;
   readonly threadId: string;
   readonly driver: string;
   readonly isNew: boolean;
   readonly text: string;
   readonly script: string;
 }) {
-  const { cwd, driver, threadId } = input;
-  if (hasNativeHook(cwd, driver)) return "";
+  const { folder, driver, threadId } = input;
+  if (hasNativeHook(folder, driver)) return "";
 
   const compacted = compactedThreads.delete(threadId) && driver === "codex";
   const before =

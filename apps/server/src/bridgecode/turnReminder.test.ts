@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/process-env-in-effect -- real hook and Git fixtures.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -75,6 +76,14 @@ it.effect(
           assert.strictEqual(yield* send("/compact"), "");
           assert.include(yield* afterClaudeCompaction(threadId), "Finish the open work.");
           assert.notInclude(NodeFS.readFileSync(log, "utf8"), "An agent wrote this.");
+          // A conversation in a worktree that has no installation of its own.
+          const worktree = NodePath.join(dir, "worktree");
+          NodeChildProcess.spawnSync("git", ["-C", cwd, "worktree", "add", "-q", worktree]);
+          assert.isFalse(NodeFS.existsSync(NodePath.join(worktree, ".bridgecode")));
+          turnStarts(thread as unknown as Parameters<typeof turnStarts>[0], worktree);
+          assert.include(yield* send("From the worktree."), "Start this reply with text");
+          assert.include(NodeFS.readFileSync(log, "utf8"), "From the worktree.");
+          turnStarts(thread as unknown as Parameters<typeof turnStarts>[0], cwd);
           const record = NodePath.join(cwd, ".bridgecode/installation.json");
           const metadata = JSON.parse(NodeFS.readFileSync(record, "utf8"));
           NodeFS.writeFileSync(record, JSON.stringify({ ...metadata, hooksEnabled: true }));
