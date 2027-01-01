@@ -305,12 +305,15 @@ const HOOK_CONFIGS = [".codex/hooks.json", ".claude/settings.json"];
 const withoutOurHooks = (text: string): string | null => {
   type Group = { hooks?: unknown[] };
   const config = JSON.parse(text) as { hooks?: Record<string, Group[]> };
-  const ours = (value: unknown) => JSON.stringify(value).includes("bridgecode-turn.mjs");
+  const ours = (hook: unknown) =>
+    /^node "[^"]*\/\.(codex|claude)\/hooks\/bridgecode-turn\.mjs"$/.test(
+      String((hook as { command?: unknown } | null)?.command),
+    );
   for (const [event, groups] of Object.entries(config.hooks ?? {})) {
     // A group may also hold commands the owner added beside ours.
     const others = groups.flatMap((group) => {
-      if (!ours(group)) return [group];
       const hooks = (group.hooks ?? []).filter((hook) => !ours(hook));
+      if (hooks.length === (group.hooks ?? []).length) return [group];
       return hooks.length > 0 ? [{ ...group, hooks }] : [];
     });
     if (others.length) config.hooks![event] = others;
@@ -1059,6 +1062,8 @@ export const turnReminder = Effect.fn("BridgecodeSpine.turnReminder")(function* 
   ];
   if (message.createdBy !== "user" || others.some((value) => value !== undefined)) return [];
   if (isAdaptMessage(message.text)) return [];
+  // A command to the chat is not something the owner asks for.
+  if (/^\s*\/(compact|clear)\b/.test(message.text)) return [];
   // A turn that is tried again carries the same message.
   if (reminded.has(message.messageId)) return [];
   reminded.add(message.messageId);
@@ -1073,6 +1078,62 @@ export const turnReminder = Effect.fn("BridgecodeSpine.turnReminder")(function* 
   });
   return text === "" ? [] : [{ key: `bridgecode_turn_${message.messageId}`, text }];
 });
+/** True when the project's own hook runs in this agent, so the app stays out. */
+const hasNativeHook = (cwd: string, driver: string): boolean => {
+  const installation = choiceMetadata(cwd);
+  const edition = installation?.edition;
+  return (
+    installation?.hooksEnabled === true &&
+    (driver === "codex"
+      ? edition === "codex" && codexApprovedHook(cwd)
+      : edition === "claude" || edition === "fusion")
+  );
+};
+
+const runHook = Effect.fn("BridgecodeSpine.hook")(function* (
+  input: { readonly cwd: string; readonly threadId: string; readonly script: string },
+  event:
+    | { hook_event_name: "UserPromptSubmit"; prompt: string }
+    | { hook_event_name: "SessionStart"; source: "startup" | "compact" },
+) {
+  const { cwd, threadId } = input;
+  const result = yield* runProcess(process.execPath, [input.script], cwd, {
+    text: JSON.stringify({ ...event, cwd, session_id: threadId }),
+    timeout: 10_000,
+  });
+  if (result.status !== 0) {
+    yield* Effect.logWarning("Bridgecode hook failed", { threadId, detail: result.stderr });
+    return "";
+  }
+  if (!result.stdout.trim()) return "";
+  const output = parseJson(result.stdout) as {
+    systemMessage?: string;
+    hookSpecificOutput?: { additionalContext?: string };
+  } | null;
+  if (typeof output?.systemMessage === "string") {
+    yield* Effect.logWarning(output.systemMessage, { threadId });
+    return output.systemMessage;
+  }
+  if (typeof output?.hookSpecificOutput?.additionalContext === "string")
+    return output.hookSpecificOutput.additionalContext;
+  yield* Effect.logWarning("Bridgecode hook returned unexpected JSON", { threadId });
+  return "";
+});
+
+/** What was open, for a Claude conversation that has just been compacted, even in the middle of a turn. */
+export const afterClaudeCompaction = Effect.fn("BridgecodeSpine.afterClaudeCompaction")(function* (
+  threadId: string,
+) {
+  const cwd = turnFolders.get(threadId);
+  const script = turnHook;
+  if (script === undefined || cwd === undefined || !isBridgecodeProject(cwd)) return "";
+  if (hasNativeHook(cwd, "claudeAgent")) return "";
+  return yield* runHook(
+    { cwd, threadId, script },
+    { hook_event_name: "SessionStart", source: "compact" },
+  );
+});
+
 const ownerReminder = Effect.fn("BridgecodeSpine.ownerReminder")(function* (input: {
   readonly cwd: string;
   readonly threadId: string;
@@ -1082,51 +1143,22 @@ const ownerReminder = Effect.fn("BridgecodeSpine.ownerReminder")(function* (inpu
   readonly script: string;
 }) {
   const { cwd, driver, threadId } = input;
-  const installation = choiceMetadata(cwd);
-  const edition = installation?.edition;
-  const native =
-    installation?.hooksEnabled === true &&
-    (driver === "codex"
-      ? edition === "codex" && codexApprovedHook(cwd)
-      : edition === "claude" || edition === "fusion");
-  if (native) return "";
+  if (hasNativeHook(cwd, driver)) return "";
 
-  const hook = Effect.fn("BridgecodeSpine.hook")(function* (
-    event:
-      | { hook_event_name: "UserPromptSubmit"; prompt: string }
-      | { hook_event_name: "SessionStart"; source: "startup" | "compact" },
-  ) {
-    const result = yield* runProcess(process.execPath, [input.script], cwd, {
-      text: JSON.stringify({ ...event, cwd, session_id: threadId }),
-      timeout: 10_000,
-    });
-    if (result.status !== 0) {
-      yield* Effect.logWarning("Bridgecode hook failed", { threadId, detail: result.stderr });
-      return "";
-    }
-    if (!result.stdout.trim()) return "";
-    const output = parseJson(result.stdout) as {
-      systemMessage?: string;
-      hookSpecificOutput?: { additionalContext?: string };
-    } | null;
-    if (typeof output?.systemMessage === "string") {
-      yield* Effect.logWarning(output.systemMessage, { threadId });
-      return output.systemMessage;
-    }
-    if (typeof output?.hookSpecificOutput?.additionalContext === "string")
-      return output.hookSpecificOutput.additionalContext;
-    yield* Effect.logWarning("Bridgecode hook returned unexpected JSON", { threadId });
-    return "";
-  });
-
-  const compacted = compactedThreads.delete(threadId);
+  const compacted = compactedThreads.delete(threadId) && driver === "codex";
   const before =
     compacted || input.isNew
-      ? yield* hook({ hook_event_name: "SessionStart", source: compacted ? "compact" : "startup" })
+      ? yield* runHook(input, {
+          hook_event_name: "SessionStart",
+          source: compacted ? "compact" : "startup",
+        })
       : "";
   const slug = /^Continue the work of "([^"]+)"/.exec(input.text)?.[1];
   if (slug !== undefined && input.text === continueMessage(slug)) return before;
-  const reminder = yield* hook({ hook_event_name: "UserPromptSubmit", prompt: input.text });
+  const reminder = yield* runHook(input, {
+    hook_event_name: "UserPromptSubmit",
+    prompt: input.text,
+  });
   return [before, reminder].filter(Boolean).join("\n\n");
 });
 

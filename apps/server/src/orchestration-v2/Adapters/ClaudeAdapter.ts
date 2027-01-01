@@ -3047,6 +3047,7 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly onCompact?: HookCallback;
   readonly settingSources?: ReadonlyArray<"user">;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -3229,7 +3230,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onCompact !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3251,6 +3255,9 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.onCompact === undefined
+              ? {}
+              : { SessionStart: [{ matcher: "compact", hooks: [input.onCompact] }] }),
           },
         }
       : {}),
@@ -16556,6 +16563,21 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
           // re-prompts in a loop while T3 work that will wake this thread is still running.
+          const onCompact: HookCallback = () =>
+            runPromise(
+              BridgecodeSpine.afterClaudeCompaction(turnInput.threadId).pipe(
+                Effect.map((additionalContext) =>
+                  additionalContext === ""
+                    ? {}
+                    : {
+                        hookSpecificOutput: {
+                          hookEventName: "SessionStart" as const,
+                          additionalContext,
+                        },
+                      },
+                ),
+              ),
+            );
           const onStop: HookCallback = (hookInput) =>
             runPromise(
               Effect.gen(function* () {
@@ -16922,6 +16944,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            onCompact,
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

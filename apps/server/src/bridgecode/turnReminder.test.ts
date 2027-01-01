@@ -6,7 +6,13 @@ import * as NodeURL from "node:url";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { loadAppPackage } from "./appPackage.ts";
-import { makeInstaller, prepareTurnHook, turnReminder, turnStarts } from "./BridgecodeSpine.ts";
+import {
+  afterClaudeCompaction,
+  makeInstaller,
+  prepareTurnHook,
+  turnReminder,
+  turnStarts,
+} from "./BridgecodeSpine.ts";
 
 const packageRoot = NodeURL.fileURLToPath(
   new URL("../../../desktop/resources/bridgecode", import.meta.url),
@@ -66,6 +72,8 @@ it.effect(
           assert.notInclude(second, "Finish the open work.");
           assert.include(second, "Start this reply with text");
           assert.strictEqual(yield* send("An agent wrote this.", { createdBy: "agent" }), "");
+          assert.strictEqual(yield* send("/compact"), "");
+          assert.include(yield* afterClaudeCompaction(threadId), "Finish the open work.");
           assert.notInclude(NodeFS.readFileSync(log, "utf8"), "An agent wrote this.");
           const record = NodePath.join(cwd, ".bridgecode/installation.json");
           const metadata = JSON.parse(NodeFS.readFileSync(record, "utf8"));

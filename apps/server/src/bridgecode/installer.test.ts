@@ -300,6 +300,7 @@ it.effect("repair keeps a command the owner added beside Bridgecode's hook", () 
       const clean = NodeFS.readFileSync(file, "utf8");
       const config = JSON.parse(clean);
       config.hooks.UserPromptSubmit[0].hooks.push({ type: "command", command: "echo mine" });
+      const mention = { type: "command", command: "node check.mjs --except bridgecode-turn.mjs" };
       NodeFS.writeFileSync(file, JSON.stringify(config));
       ready(yield* installer.repair({ projectRoot }));
       const after = NodeFS.readFileSync(file, "utf8");
@@ -308,6 +309,12 @@ it.effect("repair keeps a command the owner added beside Bridgecode's hook", () 
         after.split("bridgecode-turn.mjs").length,
         clean.split("bridgecode-turn.mjs").length,
       );
+      // Naming our file is not being our hook: whatever Repair answers, the owner's command stays.
+      const other = JSON.parse(after);
+      other.hooks.UserPromptSubmit.push({ hooks: [mention] });
+      NodeFS.writeFileSync(file, JSON.stringify(other));
+      yield* installer.repair({ projectRoot });
+      assert.include(NodeFS.readFileSync(file, "utf8"), mention.command);
     }),
   ),
 );
