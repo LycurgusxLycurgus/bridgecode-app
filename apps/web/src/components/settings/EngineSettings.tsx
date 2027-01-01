@@ -1,7 +1,13 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState, type ReactNode } from "react";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
-import { CHOICE_PARTS, choiceOptions, type Choice, type ChoicePart } from "../BridgecodeSetup";
+import {
+  CHOICE_PARTS,
+  choiceOptions,
+  shownPart,
+  type Choice,
+  type ChoicePart,
+} from "../BridgecodeSetup";
 import { ROLES } from "../engine/engineRoles";
 import {
   HeldTasksDialog,
@@ -256,12 +262,7 @@ function EngineProject({
                 ? gt`Adds Bridgecode to this project with the choices above.`
                 : action === "change"
                   ? choice.edition === "custom"
-                    ? [
-                        gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`,
-                        setup.customEnds,
-                      ]
-                        .filter(Boolean)
-                        .join(" ")
+                    ? gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
                     : gt`Applying installs it again here with the choices above.`
                   : action === "update"
                     ? gt`The app brings ${{ version: report.bundledVersion }}.`
@@ -319,25 +320,25 @@ function ChoiceRow({
 }) {
   const m = useMessages();
   const options = choiceOptions(m, providers, choice, part);
-  const selected = options.find((option) => option.value === choice[part]);
+  const shown = shownPart(choice, part);
+  const selected = options.find((option) => option.value === shown);
   return (
     <SettingsRow
       title={m(PART_TITLES[part])}
       description={
-        part !== "edition" && choice[part] === "off"
-          ? m(PART_DESCRIPTIONS[part])
-          : selected?.description
+        part !== "edition" && shown === "off" ? m(PART_DESCRIPTIONS[part]) : selected?.description
       }
       control={
         <Select
-          value={choice[part] as string}
-          disabled={disabled}
+          value={shown as string}
+          // Custom uses neither Cheap nor the council.
+          disabled={disabled || (choice.edition === "custom" && part !== "edition")}
           onValueChange={(value) => {
             if (value !== null) onChange(value);
           }}
         >
           <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={m(PART_TITLES[part])}>
-            <SelectValue>{() => selected?.label ?? choice[part]}</SelectValue>
+            <SelectValue>{() => selected?.label ?? shown}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
             {options.map((option) => (
@@ -381,12 +382,13 @@ export function EngineReportView({
   const installed = report.installedVersion !== null;
   const simpleRoles =
     installed &&
-    report.extensions.length === 0 &&
-    !Object.values(report.roles).some((value) =>
-      ((Array.isArray(value) ? value : [value]) as readonly RoleRow[]).some((row) =>
-        row.source?.endsWith("+override"),
-      ),
-    );
+    (report.edition === "custom" ||
+      (report.extensions.length === 0 &&
+        !Object.values(report.roles).some((value) =>
+          ((Array.isArray(value) ? value : [value]) as readonly RoleRow[]).some((row) =>
+            row.source?.endsWith("+override"),
+          ),
+        )));
   const doctor = (report.doctor ?? {}) as Doctor;
   const problems =
     doctor.ok === true

@@ -241,7 +241,7 @@ describe("Settings Engine project reports", () => {
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.element(apply).not.toBeInTheDocument();
   });
-  it("applies Custom without extensions and starts the adaptation conversation", async () => {
+  it("applies Custom, which keeps Cheap for later, and starts the adaptation conversation", async () => {
     fixture.inputs = [];
     fixture.continuations = [];
     fixture.report = AsyncResult.success({
@@ -258,7 +258,8 @@ describe("Settings Engine project reports", () => {
     expect(fixture.inputs.at(-1)).toEqual({
       projectRoot: "C:\\project",
       edition: "custom",
-      extensions: [],
+      // Sent as they are: Custom keeps them for the other editions.
+      extensions: ["cheapgpt:cheap"],
       roles: {},
     });
     expect(fixture.continuations.at(-1)).toEqual([

@@ -190,10 +190,13 @@ it.effect("adapts Custom without replacing the installed edition", () =>
     assert.include(initial.continuations?.[0]?.firstMessage ?? "", "AGENTS.md");
     assert.strictEqual((yield* installer.engineReport(custom)).edition, "custom");
 
-    const switched = yield* installer.changeChoice({
+    // Custom over Cheap and the user's models by role takes none of them away.
+    const cheap = {
       ...fusion,
       extensions: ["cheapgpt:cheap"],
-    });
+      roles: { reviewer: { model: "claude-opus-5-6", effort: "high" } },
+    };
+    const switched = yield* installer.changeChoice(cheap);
     assert.strictEqual(switched.state, "ready", switched.notice);
     const before = NodeFS.readFileSync(record, "utf8");
     const adapted = yield* installer.changeChoice(custom);
@@ -204,7 +207,13 @@ it.effect("adapts Custom without replacing the installed edition", () =>
     const installed = JSON.parse(withoutExtensions);
     assert.strictEqual(installed.edition, JSON.parse(before).edition);
     assert.strictEqual(installed.version, JSON.parse(before).version);
-    assert.deepStrictEqual(installed.extensions ?? [], []);
+    assert.lengthOf(installed.extensions ?? [], 1);
+    assert.deepStrictEqual(
+      JSON.parse(
+        NodeFS.readFileSync(NodePath.join(root, ".bridgecode/roles.override.json"), "utf8"),
+      ),
+      cheap.roles,
+    );
 
     const newer = JSON.stringify({ ...installed, version: "9.9.9" });
     NodeFS.writeFileSync(record, newer);
@@ -219,7 +228,7 @@ it.effect("adapts Custom without replacing the installed edition", () =>
     );
 
     NodeFS.writeFileSync(record, withoutExtensions);
-    const restored = yield* installer.changeChoice(fusion);
+    const restored = yield* installer.changeChoice(cheap);
     assert.strictEqual(restored.state, "ready", restored.notice);
     // The list of what was connected outlives Custom.
     assert.include(NodeFS.readFileSync(note, "utf8"), "My harness notes.");

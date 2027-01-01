@@ -225,9 +225,10 @@ export function choiceOptions(
   ];
 }
 export const withChoice = (choice: Choice, part: ChoicePart, value: string) =>
-  part === "edition" && value === "custom"
-    ? ({ edition: "custom", cheap: "off", council: "off" } satisfies Choice)
-    : ({ ...choice, [part]: value } as Choice);
+  ({ ...choice, [part]: value }) as Choice;
+/** What a part shows: Custom does not use Cheap or the council, and keeps them for the other editions. */
+export const shownPart = (choice: Choice, part: ChoicePart) =>
+  choice.edition === "custom" && part !== "edition" ? "off" : choice[part];
 /** One part of the setup as a list to pick from. */
 export function ChoiceStep({
   part,

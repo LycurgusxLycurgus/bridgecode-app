@@ -55,9 +55,9 @@ export type EngineAction = "install" | "repair" | "update" | "change" | "remove"
 /** The installed setup, as the choices that produce it. */
 export function installedChoice({ installedVersion, edition, extensions }: EngineReport): Choice {
   if (installedVersion === null) return defaultChoice;
-  if (edition === "custom") return withChoice(defaultChoice, "edition", edition);
   return {
-    edition: edition === "claude" || edition === "codex" ? edition : "fusion",
+    edition:
+      edition === "claude" || edition === "codex" || edition === "custom" ? edition : "fusion",
     cheap: extensions.includes("cheapgpt-cheap-100")
       ? "cheap-100"
       : extensions.includes("cheapgpt-cheap")
@@ -140,12 +140,11 @@ export function useEngineSetup(
     setStored((previous) => ({ ...(previous.key === key ? previous : clean(key)), ...patch }));
 
   const current = report === null ? defaultChoice : installedChoice(report);
-  const currentRoles =
-    report === null || current.edition === "custom" ? {} : customRoles(report.roles);
+  const currentRoles = report === null ? {} : customRoles(report.roles);
   const settling = state.applied !== null && state.applied === report;
   const draft = state.applied !== null && !settling ? null : state.draft;
   const choice = draft?.choice ?? current;
-  const roles: RoleModels = choice.edition === "custom" ? {} : (draft?.roles ?? currentRoles);
+  const roles: RoleModels = draft?.roles ?? currentRoles;
   const installed = report !== null && report.installedVersion !== null;
   const changed =
     !settling &&
@@ -258,13 +257,6 @@ export function useEngineSetup(
     /** With Custom applied and nothing else being prepared: where its adaptation stands. */
     harness: changed || settling || state.removing ? null : (report?.harness ?? null),
     reason,
-    /** Custom has no Claude or Codex lead for these to serve, so choosing it ends them. */
-    customEnds:
-      changed &&
-      choice.edition === "custom" &&
-      (current.cheap !== "off" || current.council !== "off" || Object.keys(currentRoles).length > 0)
-        ? gt`Cheap, the council and your own models by role are turned off.`
-        : null,
     busy,
     /** The user's own models are about to replace recommended ones. */
     customizing: changed && !sameRoles(roles, currentRoles) && Object.keys(roles).length > 0,

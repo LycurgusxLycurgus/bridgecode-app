@@ -5,7 +5,7 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { BridgecodeMark } from "../BridgecodeMark";
-import { choiceOptions, type ChoicePart } from "../BridgecodeSetup";
+import { choiceOptions, shownPart, type ChoicePart } from "../BridgecodeSetup";
 import {
   engineModels,
   findModel,
@@ -134,8 +134,9 @@ export function ComposerEngineView(props: {
   const describe = (row: RoleModel) =>
     `${(findModel(models, row.model)?.name ?? row.model).replace(/^Claude /, "")} · ${effortLabel(row)}`;
   const partLabel = (part: ChoicePart) =>
-    choiceOptions(m, providers, choice, part).find((option) => option.value === choice[part])
-      ?.label ?? choice[part];
+    choiceOptions(m, providers, choice, part).find(
+      (option) => option.value === shownPart(choice, part),
+    )?.label ?? choice[part];
 
   const sections: ReadonlyArray<readonly [Section, string, string]> = [
     ["engine", gt`Engine`, setup.installed ? gt`Installed` : gt`Not installed`],
@@ -160,12 +161,7 @@ export function ComposerEngineView(props: {
         ? { text: setup.reason, alert: true }
         : customEdition && (setup.action === "change" || setup.action === "install")
           ? {
-              text: [
-                gt`A new conversation will open and send ${{ model: props.leadModel }} a first message: make Bridgecode work in its app. To use another model, choose it first.`,
-                setup.customEnds,
-              ]
-                .filter(Boolean)
-                .join(" "),
+              text: gt`A new conversation will open and send ${{ model: props.leadModel }} a first message: make Bridgecode work in its app. To use another model, choose it first.`,
               alert: false,
             }
           : setup.harness === "unfinished"

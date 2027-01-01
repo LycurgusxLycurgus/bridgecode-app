@@ -30,7 +30,7 @@ Bridgecode is already installed here. Its instructions are in ${instructions} an
    - The instructions must be read at the start of every conversation. If this harness does not read ${instructions}, add the smallest file it does read that leads there. Don't keep a second copy of the instructions.
    - Each message I send should be kept and answered with Bridgecode's short reminder, and a conversation that starts or is compacted should get back what was open. If the engine has commands for this, such as \`turn\` and \`begin\`, call them from this harness's hooks or plugins. If it has none, leave this part out and say so.
    - What you connect does nothing, without an error, when .bridgecode/engine/engine.mjs is not there, so removing Bridgecode never breaks this harness.
-   - Where Bridgecode asks for a fresh reviewer or another agent, use this harness's own way to start one. If it has none, write down how that step will be done instead.
+   - Where Bridgecode asks for a fresh reviewer or another agent, use this harness's own way to start one. If it has none, write down how that step will be done instead. If it names a model this harness cannot run, use your own.
 
 3. Limits. Don't edit Bridgecode's own files, which .bridgecode/installation.json lists: an update would undo it. Keep my existing instructions and settings. Change nothing outside this project, install nothing and sign in to nothing without asking me first.
 

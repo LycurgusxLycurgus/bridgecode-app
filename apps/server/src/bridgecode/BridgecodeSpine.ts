@@ -2628,34 +2628,26 @@ export const makeInstaller = (input: {
       changeChoice: ({ projectRoot, edition = "fusion", extensions = [], roles, fates }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
-            const unknown = unknownRole(edition === "custom" ? undefined : roles);
-            if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
             const metadata = choiceMetadata(root);
             if (metadata === null)
               return failure(
                 "Bridgecode is not installed or its installation record is unreadable.",
               );
-            const custom = edition === "custom";
+            // What is installed stays as it is, its extensions and models by role included, so choosing
+            // the edition again brings all of it back. The engine may also be newer than the app's.
+            if (edition === "custom")
+              return yield* finishChoice(root, edition, {
+                state: "ready",
+                notice: "Bridgecode is ready to adapt.",
+                wrote: 0,
+              });
+            const unknown = unknownRole(roles);
+            if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
             const sameEdition =
-              custom ||
               (metadata.edition === "exp" ? "fusion" : metadata.edition) ===
-                (edition === "exp" ? "fusion" : edition);
+              (edition === "exp" ? "fusion" : edition);
             const current = (metadata.extensions ?? []).map((entry) => entry.id).sort();
-            if (custom && current.length === 0) {
-              // The installed engine may be newer than the app.
-              const result = yield* saveRoles(
-                root,
-                {},
-                {
-                  state: "ready",
-                  notice: "Bridgecode is ready to adapt.",
-                  wrote: 0,
-                },
-              );
-              return yield* finishChoice(root, edition, result);
-            }
             if (
-              !custom &&
               sameEdition &&
               current.join("\0") ===
                 extensions
@@ -2680,14 +2672,14 @@ export const makeInstaller = (input: {
             const result = yield* run(root, [
               "install",
               "--edition",
-              custom ? (metadata.edition ?? "fusion") : edition,
-              ...(!custom && extensions.length
+              edition,
+              ...(extensions.length
                 ? extensions.flatMap((x) => ["--extension", x])
                 : ["--no-extensions"]),
               "--no-hooks",
             ]);
             return yield* finishChoice(root, edition, {
-              ...(yield* saveRoles(root, custom ? {} : roles, result)),
+              ...(yield* saveRoles(root, roles, result)),
               continuations: resolution.continuations,
             });
           }),

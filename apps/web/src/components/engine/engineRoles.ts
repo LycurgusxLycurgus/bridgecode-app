@@ -119,7 +119,8 @@ export function customRoles(reported: Readonly<Record<string, unknown>>): RoleMo
  * from the recommended one, and no role keeps a model the new edition cannot use.
  */
 export function rolesAfterChange(before: Choice, after: Choice, roles: RoleModels): RoleModels {
-  if (after.edition === "custom") return {};
+  // Custom does not use them; they wait for the edition they were chosen for.
+  if (after.edition === "custom") return roles;
   return Object.fromEntries(
     Object.entries(roles).filter(([role, { model }]) => {
       const codex = model.startsWith("gpt-");
