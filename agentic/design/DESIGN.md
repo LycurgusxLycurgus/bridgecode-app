@@ -48,7 +48,7 @@ The look of the mark for the whole app, in black and white, dark and light. Its 
 
 ## Seen running
 
-2026-12-31, from source: Engine in the message box installed and not installed, at 1280 and 420 px: Cheap on, a model chosen for a role and applied, back to the recommended one, removed and installed again. Bridgecode Pixel in dark and light: the message box, a reply with a list, a table and code, Settings > Appearance and the setup popup. The council chosen but not applied. Not seen: an open task when removing from this menu, and the theme in the packaged app.
+2026-12-31, from source: Engine in the message box installed and not installed, at 1280 and 420 px: Cheap on, a model chosen for a role and applied, back to the recommended one, removed and installed again. Bridgecode Pixel in dark and light: the message box, a reply with a list, a table and code, Settings > Appearance and the setup popup. The council chosen but not applied. Not seen: an open task when removing from this menu.
 
 2026-12-23, from source: every popup step, in dark, and in light from the packaged app; Settings > Engine for all projects and for one, in dark, and for one in light; a choice applied for real.
 

@@ -358,7 +358,9 @@ const launch = async () => {
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bc-ui-home-"));
   const port = await freePort();
   const child = NodeChildProcess.spawn(exe, [`--remote-debugging-port=${port}`], {
-    env: { ...process.env, T3CODE_HOME: home },
+    // Its own window profile too: sharing the user's changes their preferences, and while their app
+    // is open this one hands over to it and closes.
+    env: { ...process.env, T3CODE_HOME: home, APPDATA: NodePath.join(home, "appdata") },
     stdio: "ignore",
   });
   let browser = null;
