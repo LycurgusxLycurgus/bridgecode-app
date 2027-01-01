@@ -152,7 +152,7 @@ export function ComposerEngineView(props: {
   const leads =
     customEdition || props.leadDriver === (choice.edition === "codex" ? "codex" : "claudeAgent");
   const unusable = report === null;
-  const hasCustom = Object.keys(roles).length > 0;
+  const hasCustom = !customEdition && Object.keys(roles).length > 0;
   const notice: { text: string; alert: boolean } | null = setup.held
     ? null
     : setup.message
