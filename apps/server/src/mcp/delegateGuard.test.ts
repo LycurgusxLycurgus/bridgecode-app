@@ -12,22 +12,22 @@ import {
   CommandId,
   EnvironmentId,
   MessageId,
-  type ModelSelection,
-  OrchestratorMcpDelegateTaskResult,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ServerProvider,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { OrchestratorMcpDelegateTaskResult } from "@t3tools/contracts/orchestratorMcp";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import { CodexOrchestratorReplayHarness } from "../orchestration-v2/Adapters/CodexAdapter.testkit.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
@@ -35,6 +35,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -270,6 +271,11 @@ it.live.each([
       Layer.provideMerge(Layer.mock(SecretRequests.SecretRequests)({})),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
       Layer.provide(Layer.mock(ThreadHandoff.ThreadHandoff)({})),
+      Layer.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "bridgecode-" }).pipe(
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
 

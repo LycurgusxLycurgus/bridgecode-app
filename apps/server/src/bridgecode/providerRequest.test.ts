@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import { afterAll } from "vite-plus/test";
-import { ClaudeSettings } from "@t3tools/contracts";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -86,6 +86,7 @@ it.effect("G3.C5 profile rows reach adapter request parameters", () =>
           const start = Codex.codexThreadRuntimeParams({
             backgroundCompaction: false,
             lateBackgroundCompaction: false,
+            mcpToolRefresh: false,
             threadId: null,
             mcpSession: undefined,
             modelSelection: selection,
@@ -406,6 +407,7 @@ it.effect("G3.C5 dispatch sends the engine-chosen row and overrides to each prov
             const start = Codex.codexThreadRuntimeParams({
               backgroundCompaction: false,
               lateBackgroundCompaction: false,
+              mcpToolRefresh: false,
               threadId: null,
               mcpSession: undefined,
               modelSelection,

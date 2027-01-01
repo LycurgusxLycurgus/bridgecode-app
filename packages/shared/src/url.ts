@@ -18,3 +18,8 @@ const APP_LINK_PROTOCOL = /^(?:bridgecode|t3code)(?:-[a-z]+)?:$/;
 export function isAppLinkProtocol(protocol: string): boolean {
   return APP_LINK_PROTOCOL.test(protocol);
 }
+
+export function isWebUrl(value: string): boolean {
+  const protocol = parseUrl(value)?.protocol;
+  return protocol === "http:" || protocol === "https:";
+}

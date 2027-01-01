@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { OrchestratorMcpDelegateTaskInput } from "@t3tools/contracts";
+import { OrchestratorMcpDelegateTaskInput } from "@t3tools/contracts/orchestratorMcp";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { buildAppPackageSync } from "./appPackage.ts";
 import * as Spine from "./BridgecodeSpine.ts";

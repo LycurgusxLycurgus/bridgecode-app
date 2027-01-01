@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { buildAppPackageSync } from "./appPackage.ts";
 import * as Spine from "./BridgecodeSpine.ts";
 import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapter.ts";
@@ -64,6 +64,7 @@ it.effect(
       const { config } = CodexAdapterV2.codexThreadRuntimeParams({
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
         threadId,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: root },

@@ -1,4 +1,4 @@
-import { type ProviderDriverKind } from "@t3tools/contracts";
+import { type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";

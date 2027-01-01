@@ -165,6 +165,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const params = codexThreadRuntimeParams({
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
         threadId: "provider-root" as never,
         mcpSession: undefined,
         runtimePolicy: { cwd: root } as never,

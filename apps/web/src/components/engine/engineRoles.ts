@@ -1,4 +1,4 @@
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { msg } from "gt-react";
 
 import { advertises, profiles, type Choice } from "../BridgecodeSetup";

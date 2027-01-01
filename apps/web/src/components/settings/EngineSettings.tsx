@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState, type ReactNode } from "react";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
 import { CHOICE_PARTS, choiceOptions, type Choice, type ChoicePart } from "../BridgecodeSetup";

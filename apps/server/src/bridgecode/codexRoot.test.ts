@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Effect from "effect/Effect";
 import * as CodexAdapterV2 from "../orchestration-v2/Adapters/CodexAdapter.ts";
@@ -61,6 +61,7 @@ it.effect(
       const params = CodexAdapterV2.codexThreadRuntimeParams({
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
         threadId,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: root },

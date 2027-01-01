@@ -6,10 +6,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
-import { ClaudeSettings, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { CommandId, ThreadId } from "@t3tools/contracts";
+import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -1860,6 +1861,7 @@ describe("Bridgecode profile, tools and outgoing requests", () => {
             const start = CodexAdapterV2.codexThreadRuntimeParams({
               backgroundCompaction: false,
               lateBackgroundCompaction: false,
+              mcpToolRefresh: false,
               threadId: null,
               mcpSession: undefined,
               modelSelection,
@@ -2666,6 +2668,7 @@ it("G1.C6 provider launch options follow the installed project across checkouts"
       const codex = CodexAdapterV2.codexThreadRuntimeParams({
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
         threadId: delegated,
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd },
@@ -2674,6 +2677,7 @@ it("G1.C6 provider launch options follow the installed project across checkouts"
       const root = CodexAdapterV2.codexThreadRuntimeParams({
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
         threadId: ThreadId.make("root-matrix"),
         mcpSession: undefined,
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd },

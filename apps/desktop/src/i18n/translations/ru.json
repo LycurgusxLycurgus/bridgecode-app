@@ -2,21 +2,11 @@
   "dd3d83f915f34130": "Не удалось запустить Bridgecode",
   "42f9676ad4bcdc79": "This Bridgecode data folder is unavailable",
   "a296e790f9a214aa": ["Переключиться на ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "При переключении ",
-    ["runningApp"],
-    " будет закрыто. Команды в локальных терминалах остановятся, а работающие агенты могут быть прерваны."
-  ],
+  "0ce4afa127b42905": ["При переключении ", ["runningApp"], " будет закрыто. Команды в локальных терминалах остановятся, а работающие агенты могут быть прерваны."],
   "ca6445ddae9080f7": ["Переключиться на ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Не удалось переключиться на ", ["requestedApp"]],
   "e596d72661bcd5cc": "Убедитесь, что приложение по-прежнему установлено и у вас есть разрешение на его запуск.",
-  "bc6141a0927f0417": [
-    "После этого сообщения ",
-    ["runningApp"],
-    " будет закрыто. Чтобы продолжить, откройте ",
-    ["requestedApp"],
-    " вручную."
-  ],
+  "bc6141a0927f0417": ["После этого сообщения ", ["runningApp"], " будет закрыто. Чтобы продолжить, откройте ", ["requestedApp"], " вручную."],
   "be927fca34db4b22": "Введите корневой URL работающего сервера разработки Bridgecode на этом устройстве, в локальной сети или в сети Tailscale.",
   "be9c862bf6362cf6": "Укажите полный путь к папке сборки с файлом index.html.",
   "2fcf62b16083c240": "Не удалось сохранить выбор интерфейса",
@@ -32,14 +22,10 @@
   "2a1bb6d6e945a5e9": "Копировать подробности",
   "36376190a4b2e0fa": "Выйти",
   "8ac85f6f6b935f15": "Сервер ничего не вывел.",
+  "7ac6c5e098aabe51": "Истекло время ожидания ответа WSL для команды wslpath.",
   "89d88d126d6f14d0": "Эта версия Bridgecode не поддерживает историю миграций базы данных. Используйте сборку, которая последней записывала данные в базу, или установите совместимое обновление.",
   "4b99117c06a10209": ["Версия ", ["version"], ". Логи: ", ["logDir"]],
-  "1b20c10e63c4d0df": [
-    "Версия ",
-    ["version"],
-    ". Bridgecode повторит попытку в фоне. Логи: ",
-    ["logDir"]
-  ],
+  "1b20c10e63c4d0df": ["Версия ", ["version"], ". Bridgecode повторит попытку в фоне. Логи: ", ["logDir"]],
   "e2e21037429b756d": "Bridgecode не удалось запустить",
   "4f12f349194f1c68": "Бэкенд WSL по-прежнему недоступен",
   "11934c11791699a6": "Bridgecode использует бэкенд Windows при этом запуске и повторит попытку с WSL при следующем запуске приложения.",
@@ -51,26 +37,8 @@
     ["flag"],
     "`. Затем снова откройте Bridgecode. Также можно задать отдельный T3CODE_HOME и выполнить сопряжение с запущенным сервером."
   ],
-  "1b1d545e4e70ea58": [
-    "The Bridgecode background service is using this Bridgecode data folder (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Bridgecode. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "e453699db5309261": [
-    "The Bridgecode background service is using this Bridgecode data folder (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Bridgecode. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
+  "1b1d545e4e70ea58": ["The Bridgecode background service is using this Bridgecode data folder (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen Bridgecode. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "e453699db5309261": ["The Bridgecode background service is using this Bridgecode data folder (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen Bridgecode. You can also set a separate T3CODE_HOME and pair with the running server."],
   "aca8346fbda4169e": [
     "Another Bridgecode server (for example `t3 serve`, or one started over SSH) is using this Bridgecode data folder (PID ",
     ["pid"],
@@ -87,6 +55,9 @@
     ["port"],
     "). If a Bridgecode app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Bridgecode. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
+  "98f22d2462790e6b": "Выключить локальное окружение?",
+  "0e50e42ac21f9aa0": "Фоновая служба уже запущена, поэтому Bridgecode не может запустить собственный сервер. Служба продолжит работать, и к ней можно подключиться в разделе «Настройки → Окружения».",
+  "ef38662af2745542": "Отключить и открыть",
   "8d0e24a49eef1cd1": "Проверьте сервер разработки и повторите попытку.",
   "84da4a267b180590": "Соберите веб-приложение в эту папку. Окно перезагрузится, когда появится index.html.",
   "248cca9d2ff58753": "Собственный фронтенд недоступен",
@@ -123,10 +94,7 @@
   "68efd8afc5acda41": "Разрешить",
   "b99b41c2bbd45a69": "Блокировать",
   "50f30c68d9047924": [["origin"], " запрашивает ваше местоположение"],
-  "d2531b5fc19c58b3": [
-    ["origin"],
-    " хочет видеть текст и изображения, скопированные в буфер обмена"
-  ],
+  "d2531b5fc19c58b3": [["origin"], " хочет видеть текст и изображения, скопированные в буфер обмена"],
   "c1c93a972262337b": "Разрешите доступ для Bridgecode в разделе Системные настройки › Конфиденциальность и безопасность, затем перезапустите Bridgecode.",
   "3dc72d36f773ee32": "Уйти",
   "21da1557b49dac2b": "Остаться",
@@ -156,17 +124,7 @@
   "2a756fa33474e953": "Перезапустить",
   "ff98238d55935e08": "Ошибка проверки обновлений",
   "fd5639b545281ae6": "Не удалось проверить обновления.",
-  "e370358afa225f8f": [
-    "Эта сборка ",
-    ["build"],
-    " не может сама обновиться с канала «",
-    ["saved"],
-    "». Верните канал обновлений на «",
-    ["build"],
-    "» или нажмите «Ревью» рядом с «Канал обновлений», чтобы повторить переход на «",
-    ["saved"],
-    "»."
-  ],
+  "e370358afa225f8f": ["Эта сборка ", ["build"], " не может сама обновиться с канала «", ["saved"], "». Верните канал обновлений на «", ["build"], "» или нажмите «Ревью» рядом с «Канал обновлений», чтобы повторить переход на «", ["saved"], "»."],
   "1f5f812f6dfbddce": "Произошла неизвестная ошибка. Повторите попытку позже.",
   "21f3082feec7a4a3": "Обновления недоступны",
   "f50c240922fc42a6": "Автоматические обновления сейчас недоступны.",
@@ -178,6 +136,7 @@
   "ed6261c81e85b1be": "Скрыть остальные",
   "683ee862a8f20cb3": "Показать все",
   "3b81d07d6c446645": ["Выйти из ", ["appName"]],
+  "e7526290d42a763c": ["Открыть ", ["appName"]],
   "0d91c5bf1f88e860": "Файл",
   "3d4f5cfdfbc1ee83": "Закрыть инструменты разработчика",
   "2fc9e196cf9b50a6": "Закрыть окно",

@@ -1,4 +1,5 @@
-﻿import { DEFAULT_SERVER_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
+﻿import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
