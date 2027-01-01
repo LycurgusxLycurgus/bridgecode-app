@@ -419,7 +419,7 @@ const migrateLegacyFiles = (root: string): string | null => {
 
 /** The app writes this message, so it reminds how to work but is not kept as the owner's words. */
 const continueMessage = (slug: string) =>
-  `Continue the work of "${slug}", which an earlier version of Bridgecode left open. Its record is in agentic/tasks/${slug}, and its unfinished code is in the Git branches that start with bc/${slug}, whose worktrees may hold edits without a commit. Read them, open a goal for what is still missing, and go on.`;
+  `Continue the work of "${slug}", which an earlier version of Bridgecode left open. Its record is in agentic/tasks/${slug}, and its unfinished code is in the Git branches that start with bc/${slug}, whose worktrees may hold edits without a commit. Read them, open a goal for what is still missing, remove its line under ## Later in agentic/goals.md, and go on.`;
 
 const noteForLater = (root: string, goal: string, kept: string) => {
   const line = `- ${JSON.stringify(goal)} (what was done is in ${kept})`;
@@ -727,25 +727,24 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
         const fate = fates!.find((entry) => entry.slug === task.slug)!.fate;
         // The task's folder always stays: the engine finds the owner's earlier words there.
         const kept = `agentic/tasks/${task.slug}`;
+        // "now" is written down too: its conversation may fail to open.
+        const problem =
+          fate === "not-needed"
+            ? yield* discardWork(root, task.slug)
+            : yield* Effect.try({
+                try: () => noteForLater(root, task.goal, kept),
+                catch: reason,
+              }).pipe(
+                Effect.result,
+                Effect.map((r) => (r._tag === "Failure" ? r.failure : null)),
+              );
+        if (problem !== null) problems.push(`${task.slug}: ${problem}`);
         if (fate === "now")
           continuations.push({
             slug: task.slug,
             archivePath: kept,
             firstMessage: continueMessage(task.slug),
           });
-        else {
-          const problem =
-            fate === "later"
-              ? yield* Effect.try({
-                  try: () => noteForLater(root, task.goal, kept),
-                  catch: reason,
-                }).pipe(
-                  Effect.result,
-                  Effect.map((r) => (r._tag === "Failure" ? r.failure : null)),
-                )
-              : yield* discardWork(root, task.slug);
-          if (problem !== null) problems.push(`${task.slug}: ${problem}`);
-        }
       }
       return {
         ...result,

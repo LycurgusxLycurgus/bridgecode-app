@@ -1,4 +1,4 @@
-﻿import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -50,6 +50,7 @@ export function useStartTaskContinuations() {
       }).selection ??
       NO_PROVIDER_MODEL_SELECTION;
     let first: ReturnType<typeof newThreadId> | null = null;
+    const failed: string[] = [];
     for (const continuation of continuations) {
       const threadId = newThreadId();
       const createdAt = new Date().toISOString();
@@ -83,13 +84,14 @@ export function useStartTaskContinuations() {
           createdAt,
         },
       });
-      if (result._tag === "Failure") throw new Error(`Could not start ${continuation.slug}.`);
-      if (!first) first = threadId;
+      if (result._tag === "Failure") failed.push(continuation.slug);
+      else first ??= threadId;
     }
     if (first)
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(environmentId, first)),
       });
+    if (failed.length > 0) throw new Error(`Could not start ${failed.join(", ")}.`);
   };
 }

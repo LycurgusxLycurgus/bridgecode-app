@@ -227,6 +227,10 @@ it.effect(
         });
         ready(result);
         assert.strictEqual(result.continuations?.[0]?.slug, "keep");
+        const goals = NodeFS.readFileSync(NodePath.join(projectRoot, "agentic/goals.md"), "utf8");
+        assert.include(goals, "agentic/tasks/keep)");
+        assert.include(goals, "agentic/tasks/drop-add)");
+        assert.notInclude(goals, "agentic/tasks/drop)");
         assert.isTrue(NodeFS.existsSync(NodePath.join(worktrees[0]!, "edit.txt")));
         assert.isFalse(NodeFS.existsSync(worktrees[1]!));
         assert.deepStrictEqual(
