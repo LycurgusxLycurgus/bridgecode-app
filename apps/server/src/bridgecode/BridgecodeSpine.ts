@@ -286,7 +286,7 @@ const compareVersion = (version: string | null): number | undefined => {
 const legacyInstall = (root: string) =>
   NodeFS.existsSync(NodePath.join(root, ".bridgecode/app-installation.json"));
 const canonicalEdition = (edition: string) => (edition === "exp" ? "fusion" : edition);
-const ready = { state: "ready", notice: "Bridgecode is ready.", wrote: 0 } satisfies InstallNotice;
+const ready = { state: "ready", notice: "", wrote: 0 } satisfies InstallNotice;
 const newerFailure = (root: string) => {
   const version = installedVersion(root);
   return (compareVersion(version) ?? 0) > 0
@@ -491,7 +491,7 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
       const r = yield* cli(root, "doctor");
       const ok = doctorOk(r.stdout);
       return r.status === 0 && ok
-        ? ({ state: "ready", notice: "Bridgecode is ready.", wrote } satisfies InstallNotice)
+        ? ({ state: "ready", notice: "", wrote } satisfies InstallNotice)
         : ({
             state: "failed",
             notice: `Bridgecode doctor failed: ${r.stderr.trim() || r.stdout.trim() || "no report"}`,
@@ -562,7 +562,7 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
         ...fresh,
         ...("retired" in updated ? { retired: true } : {}),
         ...(kept.length > 0
-          ? { notice: `${fresh.notice} Your edited files are beside them: ${kept.join(", ")}.` }
+          ? { notice: `Your edited files are beside the new ones: ${kept.join(", ")}.` }
           : {}),
       };
     });
