@@ -260,6 +260,10 @@ export function BridgecodeSetup({
   const [seconds, setSeconds] = useState(5);
   const body = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<Choice>(defaultChoice);
+  // What a change that worked left to say, such as where the edited files are.
+  const showNote = (text: string) => {
+    if (text !== "") toastManager.add({ title: gt`Bridgecode was updated`, description: text });
+  };
   const [message, setMessage] = useState(notice.state === "offer" ? "" : notice.notice);
   const start = useRef(0);
   const running = useRef(false);
@@ -283,6 +287,7 @@ export function BridgecodeSetup({
       setMessage(gt`Could not change the choice. Open Settings > Engine.`);
       setPhase("failed");
     } else if (result.value.state === "ready") {
+      showNote(result.value.notice);
       try {
         await startContinuations(
           environmentId,
@@ -355,6 +360,7 @@ export function BridgecodeSetup({
       showBridgecodeRetirement(m, environmentId, notice.projectRoot);
     refreshEngineReport(environmentId, notice.projectRoot);
     if (result._tag === "Success" && result.value.state === "ready") {
+      showNote(result.value.notice);
       try {
         await startContinuations(
           environmentId,

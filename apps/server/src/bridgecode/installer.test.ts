@@ -236,3 +236,41 @@ it.effect(
       }),
     ),
 );
+
+it.effect("an update that stops deletes nothing of a task marked as not needed", () =>
+  fixture((installer, projectRoot) =>
+    Effect.gen(function* () {
+      const git = (...args: string[]) =>
+        NodeChildProcess.spawnSync(
+          "git",
+          ["-c", "user.name=t", "-c", "user.email=t@t", "-C", projectRoot, ...args],
+          { encoding: "utf8" },
+        );
+      git("init", "-q");
+      git("commit", "-q", "--allow-empty", "-m", "first");
+      ready(yield* installer.install({ projectRoot, edition: "codex" }));
+      const file = NodePath.join(projectRoot, record);
+      const metadata = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+      NodeFS.writeFileSync(file, JSON.stringify({ ...metadata, version: "4.6.7" }));
+      NodeFS.writeFileSync(NodePath.join(projectRoot, ".bridgecode/engine/engine.mjs"), "my edit");
+      const task = NodePath.join(projectRoot, "agentic/tasks/drop");
+      NodeFS.mkdirSync(task, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(task, "state.json"), '{"state":"LOOP","brief":"b"}');
+      const worktree = NodePath.join(projectRoot, "temporary/worktrees/drop");
+      git("worktree", "add", "-q", "-b", "bc/drop", worktree);
+      const edit = NodePath.join(worktree, "edit.txt");
+      NodeFS.writeFileSync(edit, "no commit yet");
+
+      const fates = [{ slug: "drop", fate: "not-needed" as const }];
+      for (const stopped of [
+        yield* installer.confirmUpdate({ projectRoot, fates }),
+        yield* installer.changeChoice({ projectRoot, edition: "claude", fates }),
+      ]) {
+        assert.include(stopped.notice, "edited in this project");
+        assert.isTrue(NodeFS.existsSync(edit));
+      }
+      ready(yield* installer.repair({ projectRoot, fates }));
+      assert.isFalse(NodeFS.existsSync(edit));
+    }),
+  ),
+);

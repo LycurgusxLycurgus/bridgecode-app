@@ -463,8 +463,12 @@ const discardWork = Effect.fn("BridgecodeSpine.discardWork")(function* (
     const removed = yield* git(root, "branch", "-D", branch);
     if (removed.status !== 0) return removed.stderr || removed.stdout;
   }
-  NodeFS.rmSync(NodePath.join(root, "temporary", slug), { recursive: true, force: true });
-  return null;
+  const runs = yield* Effect.try({
+    try: () =>
+      NodeFS.rmSync(NodePath.join(root, "temporary", slug), { recursive: true, force: true }),
+    catch: reason,
+  }).pipe(Effect.result);
+  return runs._tag === "Failure" ? runs.failure : null;
 });
 
 export const makeInstaller = (input: { readonly package: AppPackage }) =>
@@ -532,11 +536,13 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
         had?.hooksEnabled === true ? "--hooks" : "--no-hooks",
         ...(had?.explore === undefined ? [] : ["--explore", had.explore]),
       ]);
-    const update = Effect.fn("BridgecodeSpine.update")(function* (root: string, repair = false) {
-      const had = choiceMetadata(root);
-      if (had?.version === undefined) return yield* install(root, "fusion");
-      const updated = yield* run(root, ["update"]);
-      if (updated.state === "ready") return updated;
+    /** Takes what is installed apart and installs again, or puts everything back. */
+    const reinstall = Effect.fn("BridgecodeSpine.reinstall")(function* (
+      root: string,
+      had: Installation,
+      edition: string,
+      repair: boolean,
+    ) {
       const parts = yield* Effect.try({ try: () => takeApart(root), catch: reason }).pipe(
         Effect.result,
       );
@@ -550,7 +556,7 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
         const removed = yield* Effect.try({ try: remove, catch: reason }).pipe(Effect.result);
         return removed._tag === "Failure"
           ? failure(removed.failure)
-          : yield* install(root, canonicalEdition(had.edition ?? "codex"), had);
+          : yield* install(root, edition, had);
       });
       const fresh = yield* attempt.pipe(Effect.onInterrupt(() => Effect.sync(putBack)));
       if (fresh.state !== "ready") {
@@ -560,11 +566,18 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
       const kept = edited.length > 0 ? keepEdited() : [];
       return {
         ...fresh,
-        ...("retired" in updated ? { retired: true } : {}),
+        ...(had.extensions?.length ? { retired: true } : {}),
         ...(kept.length > 0
           ? { notice: `Your edited files are beside the new ones: ${kept.join(", ")}.` }
           : {}),
       };
+    });
+    const update = Effect.fn("BridgecodeSpine.update")(function* (root: string, repair = false) {
+      const had = choiceMetadata(root);
+      if (had?.version === undefined) return yield* install(root, "fusion");
+      const updated = yield* run(root, ["update"]);
+      if (updated.state === "ready") return updated;
+      return yield* reinstall(root, had, canonicalEdition(had.edition ?? "codex"), repair);
     });
     const finishChoice = Effect.fn("BridgecodeSpine.finishChoice")(function* (
       root: string,
@@ -675,13 +688,17 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
           } satisfies InstallNotice)
         : null;
     });
-    const resolveTasks = Effect.fn("BridgecodeSpine.resolveTasks")(function* (
+    /**
+     * Changes the engine and then does what the owner chose for each open task: nothing of theirs
+     * is touched unless the change worked.
+     */
+    const withTasks = Effect.fn("BridgecodeSpine.withTasks")(function* (
       root: string,
-      fates?: readonly TaskFate[],
+      fates: readonly TaskFate[] | undefined,
+      change: Effect.Effect<InstallNotice>,
     ) {
       const hold = yield* held(root);
-      if (hold !== null && hold.state !== "update-held")
-        return { notice: hold, continuations: [] as TaskContinuation[] };
+      if (hold !== null && hold.state !== "update-held") return hold;
       const tasks = hold?.tasks ?? [];
       if (
         (fates?.length ?? 0) !== tasks.length ||
@@ -693,12 +710,12 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
             ).length !== 1,
         )
       )
-        return {
-          notice: hold ?? failure("The selected tasks no longer match the open tasks."),
-          continuations: [] as TaskContinuation[],
-        };
+        return hold ?? failure("The selected tasks no longer match the open tasks.");
+      const result = yield* change;
+      if (result.state !== "ready") return result;
 
       const continuations: TaskContinuation[] = [];
+      const problems: string[] = [];
       for (const task of tasks) {
         const fate = fates!.find((entry) => entry.slug === task.slug)!.fate;
         // The task's folder always stays: the engine finds the owner's earlier words there.
@@ -710,21 +727,28 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
             firstMessage: continueMessage(task.slug),
           });
         else {
-          const applied =
+          const problem =
             fate === "later"
               ? yield* Effect.try({
                   try: () => noteForLater(root, task.goal, kept),
-                  catch: (cause) => String(cause),
+                  catch: reason,
                 }).pipe(
                   Effect.result,
                   Effect.map((r) => (r._tag === "Failure" ? r.failure : null)),
                 )
               : yield* discardWork(root, task.slug);
-          if (applied !== null)
-            return { notice: failure(`Could not process ${task.slug}: ${applied}`), continuations };
+          if (problem !== null) problems.push(`${task.slug}: ${problem}`);
         }
       }
-      return { notice: null, continuations };
+      return {
+        ...result,
+        continuations,
+        ...(problems.length > 0
+          ? {
+              notice: `Bridgecode changed, but part of these tasks stayed as it was. ${problems.join(" ")}`,
+            }
+          : {}),
+      };
     });
     const migrate = Effect.fn("BridgecodeSpine.migrate")(function* (root: string) {
       const error = migrateLegacyFiles(root);
@@ -819,13 +843,13 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
               const newer = newerFailure(root);
               if (newer !== null) return newer;
             }
-            const resolution = yield* resolveTasks(root, fates);
-            if (resolution.notice !== null) return resolution.notice;
-            const result =
+            return yield* withTasks(
+              root,
+              fates,
               legacyInstall(root) && installedVersion(root) === null
-                ? yield* migrate(root)
-                : yield* update(root, true);
-            return { ...result, continuations: resolution.continuations };
+                ? migrate(root)
+                : update(root, true),
+            );
           }),
         ),
       confirmUpdate: ({ projectRoot, fates }) =>
@@ -833,13 +857,11 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
           Effect.gen(function* () {
             const newer = newerFailure(root);
             if (newer !== null) return newer;
-            const resolution = yield* resolveTasks(root, fates);
-            if (resolution.notice !== null) return resolution.notice;
-            const result =
-              legacyInstall(root) && installedVersion(root) === null
-                ? yield* migrate(root)
-                : yield* update(root);
-            return { ...result, continuations: resolution.continuations };
+            return yield* withTasks(
+              root,
+              fates,
+              legacyInstall(root) && installedVersion(root) === null ? migrate(root) : update(root),
+            );
           }),
         ),
       engineReport: Effect.fn("BridgecodeSpine.engineReportInternal")(function* ({ projectRoot }) {
@@ -880,35 +902,24 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
               return failure(
                 "Bridgecode is not installed or its installation record is unreadable.",
               );
-            if (edition === "custom")
-              return yield* finishChoice(root, edition, {
-                ...ready,
-                notice: "Bridgecode is ready to adapt.",
-              });
+            if (edition === "custom") return yield* finishChoice(root, edition, ready);
             const sameEdition =
               canonicalEdition(metadata.edition ?? "codex") === canonicalEdition(edition);
             if (sameEdition && harnessState(harnessNote(root)) !== null)
               return yield* finishChoice(root, edition, ready);
             const newer = newerFailure(root);
             if (newer !== null) return newer;
-            const resolution = yield* resolveTasks(root, fates);
-            if (resolution.notice !== null) return resolution.notice;
-            if (sameEdition) {
-              const result =
-                compareVersion(installedVersion(root)) === 0
-                  ? yield* doctor(root)
-                  : yield* update(root);
-              return { ...result, continuations: resolution.continuations };
-            }
-            const removed = yield* cli(root, "uninstall");
-            if (removed.status !== 0)
-              return failure(removed.stderr.trim() || removed.stdout.trim() || "Uninstall failed.");
-            const result = yield* install(root, edition, metadata);
-            return yield* finishChoice(root, edition, {
-              ...result,
-              ...(result.wrote > 0 && metadata.extensions?.length ? { retired: true } : {}),
-              continuations: resolution.continuations,
-            });
+            return yield* withTasks(
+              root,
+              fates,
+              sameEdition
+                ? compareVersion(installedVersion(root)) === 0
+                  ? doctor(root)
+                  : update(root)
+                : reinstall(root, metadata, edition, false).pipe(
+                    Effect.flatMap((result) => finishChoice(root, edition, result)),
+                  ),
+            );
           }),
         ),
       uninstall: ({ projectRoot, fates }) =>
@@ -917,17 +928,21 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
             const newer = newerFailure(root);
             if (newer !== null) return newer;
             if (choiceMetadata(root) === null) return failure("Bridgecode is not installed here.");
-            const resolution = yield* resolveTasks(root, fates);
-            if (resolution.notice !== null) return resolution.notice;
-            const removed = yield* cli(root, "uninstall");
-            if (removed.status !== 0)
-              return failure(removed.stderr.trim() || removed.stdout.trim() || "Uninstall failed.");
-            clearInstall(root);
-            return yield* finishChoice(root, undefined, {
-              state: "ready",
-              notice: "Bridgecode was removed from this project.",
-              wrote: 1,
+            const removal = Effect.gen(function* () {
+              const removed = yield* cli(root, "uninstall");
+              if (removed.status !== 0)
+                return failure(
+                  removed.stderr.trim() || removed.stdout.trim() || "Uninstall failed.",
+                );
+              clearInstall(root);
+              return yield* finishChoice(root, undefined, {
+                state: "ready",
+                notice: "Bridgecode was removed from this project.",
+                wrote: 1,
+              });
             });
+            // There is no engine left to continue a task with.
+            return { ...(yield* withTasks(root, fates, removal)), continuations: [] };
           }),
         ),
     } satisfies Installer;
