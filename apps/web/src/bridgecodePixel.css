@@ -1,0 +1,90 @@
+/* Bridgecode Pixel: the look of the mark, for the whole app. One pixel is 2px. Corners lose whole
+   pixels instead of curving, edges are lines instead of blurs, and a pressed button moves a pixel.
+   Its colours are a normal theme (packages/shared/src/themePalettes.ts); this file is its shapes
+   and its type. A font the user picks in Appearance still wins over the theme's. */
+html[data-theme-id="bridgecode-pixel"] {
+  --pixel: 2px;
+  --font-sans: "Geist Pixel", "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-pixel-title: "Jersey 15", var(--font-sans);
+  --radius: 6px;
+  --control-radius: 4px;
+  /* A one-bit screen has no glass: panels are solid here, whatever the transparency setting. */
+  --glass-opacity: 100% !important;
+  --glass-blur: 0px !important;
+  /* A sparse checker, like the shading of a one-bit screen, in place of the grain. */
+  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 8 8' xmlns='http://www.w3.org/2000/svg' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v2H0zM4 4h2v2H4z' fill='%23808080' opacity='.07'/%3E%3C/svg%3E");
+  --surface-grain-size: 8px 8px;
+}
+
+html[data-theme-id="bridgecode-pixel"] *,
+html[data-theme-id="bridgecode-pixel"] *::before,
+html[data-theme-id="bridgecode-pixel"] *::after {
+  corner-shape: notch;
+}
+
+/* Large surfaces lose the same three pixels as small ones: a bigger bite reads as a broken corner. */
+html[data-theme-id="bridgecode-pixel"] :is(.rounded-xl, .rounded-2xl, .rounded-3xl),
+html[data-theme-id="bridgecode-pixel"] :is(.before\:rounded-xl, .before\:rounded-2xl)::before,
+html[data-theme-id="bridgecode-pixel"] .after\:rounded-2xl::after,
+html[data-theme-id="bridgecode-pixel"] [data-slot="composer-host"]::before {
+  border-radius: calc(var(--pixel) * 3);
+}
+
+html[data-theme-id="bridgecode-pixel"] :is(.rounded-t-xl, .rounded-t-2xl, .rounded-t-3xl),
+html[data-theme-id="bridgecode-pixel"]
+  :is(.before\:rounded-t-xl, .before\:rounded-t-2xl, .before\:rounded-t-3xl)::before {
+  border-start-start-radius: calc(var(--pixel) * 3);
+  border-start-end-radius: calc(var(--pixel) * 3);
+}
+
+/* Circles and pills become blocks with their corners cut; a small dot keeps its proportions. */
+html[data-theme-id="bridgecode-pixel"] .rounded-full,
+html[data-theme-id="bridgecode-pixel"] .before\:rounded-full::before,
+html[data-theme-id="bridgecode-pixel"] .after\:rounded-full::after {
+  border-radius: min(calc(var(--pixel) * 2), 25%);
+}
+
+html[data-theme-id="bridgecode-pixel"] :is(h1, h2, h3, [data-slot="dialog-title"]) {
+  font-family: var(--font-pixel-title);
+  font-weight: 400;
+  font-size-adjust: 0.56;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme-id="bridgecode-pixel"] svg.lucide {
+  shape-rendering: crispEdges;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+/* Buttons stand one pixel high and go down when pressed. */
+html[data-theme-id="bridgecode-pixel"] [data-slot="button"].bg-primary:not(:disabled) {
+  box-shadow: inset 0 calc(var(--pixel) * -1) 0 rgb(128 128 128 / 55%);
+}
+html[data-theme-id="bridgecode-pixel"] [data-slot="button"].bg-primary:not(:disabled):active {
+  box-shadow: inset 0 var(--pixel) 0 rgb(128 128 128 / 55%);
+}
+
+/* What floats is a window: a full line around it and a hard shadow two pixels off. */
+html[data-theme-id="bridgecode-pixel"] :is(.dropdown-glass, .dialog-glass),
+html[data-theme-id="bridgecode-pixel"]
+  :is(
+    [data-slot="dialog-popup"],
+    [data-slot="alert-dialog-popup"],
+    [data-slot="command-dialog-popup"],
+    [data-slot="popover-popup"],
+    [data-slot="menu-popup"],
+    [data-slot="select-popup"],
+    [data-slot="combobox-popup"]
+  ) {
+  border-color: var(--foreground);
+  box-shadow: calc(var(--pixel) * 2) calc(var(--pixel) * 2) 0 rgb(0 0 0 / 28%);
+}
+
+html[data-theme-id="bridgecode-pixel"] .settings-slider::-webkit-slider-runnable-track {
+  border-radius: 0;
+}
+html[data-theme-id="bridgecode-pixel"] .settings-slider::-webkit-slider-thumb {
+  border-radius: 0;
+  box-shadow: none;
+}

@@ -3,7 +3,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "@fontsource-variable/inter";
+import "@fontsource/geist-pixel/latin.css";
+import "@fontsource/geist-pixel/latin-ext.css";
+import "@fontsource/jersey-15/latin.css";
+import "@fontsource/jersey-15/latin-ext.css";
 import "./index.css";
+import "./bridgecodePixel.css";
 
 import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
