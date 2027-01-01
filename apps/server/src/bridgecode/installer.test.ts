@@ -222,11 +222,16 @@ it.effect(
           fates: [
             { slug: "keep", fate: "now" },
             { slug: "drop", fate: "not-needed" },
-            { slug: "drop-add", fate: "later" },
+            { slug: "drop-add", fate: "now" },
           ],
         });
         ready(result);
-        assert.strictEqual(result.continuations?.[0]?.slug, "keep");
+        // One goal is open at a time: one conversation takes both, in order.
+        assert.strictEqual(result.continuations?.length, 1);
+        assert.match(
+          result.continuations![0]!.firstMessage,
+          /: (keep, drop-add|drop-add, keep)\. /,
+        );
         const goals = NodeFS.readFileSync(NodePath.join(projectRoot, "agentic/goals.md"), "utf8");
         assert.include(goals, "agentic/tasks/keep)");
         assert.include(goals, "agentic/tasks/drop-add)");

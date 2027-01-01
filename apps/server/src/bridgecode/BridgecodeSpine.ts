@@ -424,8 +424,12 @@ const migrateLegacyFiles = (root: string): string | null => {
 };
 
 /** The app writes this message, so it reminds how to work but is not kept as the owner's words. */
-const continueMessage = (slug: string) =>
-  `Continue the work of "${slug}", which an earlier version of Bridgecode left open. Its record is in agentic/tasks/${slug}, and its unfinished code is in the Git branches that start with bc/${slug}, whose worktrees may hold edits without a commit. Read them, open a goal for what is still missing, remove its line under ## Later in agentic/goals.md, and go on.`;
+const CONTINUE = "Continue what an earlier version of Bridgecode left open, one goal at a time: ";
+const continueMessage = (slugs: readonly string[]) =>
+  `${CONTINUE}${slugs.join(", ")}. The record of each one is in agentic/tasks/<name>, and its unfinished code is in the Git branches that start with bc/<name>, whose worktrees may hold edits without a commit. Read them, open a goal for what is still missing, remove its line under ## Later in agentic/goals.md, and go on. When it is finished, do the same with the next one.`;
+const isContinueMessage = (text: string) =>
+  text.startsWith(CONTINUE) &&
+  text === continueMessage(text.slice(CONTINUE.length, text.indexOf(". ")).split(", "));
 
 const noteForLater = (root: string, goal: string, kept: string) => {
   const line = `- ${JSON.stringify(goal)} (what was done is in ${kept})`;
@@ -727,7 +731,7 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
       const result = yield* change;
       if (result.state !== "ready") return result;
 
-      const continuations: TaskContinuation[] = [];
+      const now: string[] = [];
       const problems: string[] = [];
       for (const task of tasks) {
         const fate = fates!.find((entry) => entry.slug === task.slug)!.fate;
@@ -745,13 +749,19 @@ export const makeInstaller = (input: { readonly package: AppPackage }) =>
                 Effect.map((r) => (r._tag === "Failure" ? r.failure : null)),
               );
         if (problem !== null) problems.push(`${task.slug}: ${problem}`);
-        if (fate === "now")
-          continuations.push({
-            slug: task.slug,
-            archivePath: kept,
-            firstMessage: continueMessage(task.slug),
-          });
+        if (fate === "now") now.push(task.slug);
       }
+      // The engine keeps one goal open at a time, so one conversation takes them in order.
+      const continuations: TaskContinuation[] =
+        now.length === 0
+          ? []
+          : [
+              {
+                slug: now[0]!,
+                archivePath: `agentic/tasks/${now[0]}`,
+                firstMessage: continueMessage(now),
+              },
+            ];
       return {
         ...result,
         continuations,
@@ -1093,7 +1103,10 @@ const hasNativeHook = ({ cwd, project }: TurnFolder, driver: string): boolean =>
     installation?.hooksEnabled === true &&
     (driver === "codex"
       ? edition === "codex" && codexApprovedHook(cwd)
-      : edition === "claude" || edition === "fusion")
+      : (edition === "claude" || edition === "fusion") &&
+        (readText(NodePath.join(cwd, ".claude", "settings.json")) ?? "").includes(
+          "bridgecode-turn.mjs",
+        ))
   );
 };
 
@@ -1164,8 +1177,7 @@ const ownerReminder = Effect.fn("BridgecodeSpine.ownerReminder")(function* (inpu
           source: compacted ? "compact" : "startup",
         })
       : "";
-  const slug = /^Continue the work of "([^"]+)"/.exec(input.text)?.[1];
-  if (slug !== undefined && input.text === continueMessage(slug)) return before;
+  if (isContinueMessage(input.text)) return before;
   const reminder = yield* runHook(input, {
     hook_event_name: "UserPromptSubmit",
     prompt: input.text,
