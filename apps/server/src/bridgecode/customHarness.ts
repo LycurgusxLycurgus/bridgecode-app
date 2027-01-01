@@ -11,7 +11,7 @@ const STATUS = /^Status:[^\n]*(?:\r?\n)*/u;
 /** Null: this project does not use Custom. */
 export function harnessState(note: string | null): "unfinished" | "finished" | null {
   if (note === null || note.startsWith(UNUSED)) return null;
-  return note.startsWith(WORKING) ? "finished" : "unfinished";
+  return note.split("\n", 1)[0]!.trim() === WORKING ? "finished" : "unfinished";
 }
 export const startHarnessNote = (note: string | null) =>
   `${UNFINISHED}\n\n${note?.replace(STATUS, "") ?? "# Harness\n\nThe agent that adapts Bridgecode writes here which harness it is, how each part was connected, how to check it, and what it cannot do.\n"}`;
