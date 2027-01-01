@@ -1815,7 +1815,12 @@ export type InstallChoice = {
   readonly projectRoot: string;
   readonly edition?: "exp" | "fusion" | "claude" | "codex";
   readonly extensions?: ReadonlyArray<string>;
+  /** The models the user gave to roles; every other role keeps the setup's own. Absent: leave them. */
+  readonly roles?: RoleModels | undefined;
 };
+export type RoleModels = Readonly<
+  Record<string, { readonly model: string; readonly effort: string }>
+>;
 export type EngineReport = {
   readonly installedVersion: string | null;
   readonly bundledVersion: string;
@@ -1845,6 +1850,41 @@ export interface Installer {
       readonly fates?: readonly TaskFate[] | undefined;
     },
   ) => Effect.Effect<InstallNotice>;
+  readonly uninstall: (input: {
+    readonly projectRoot: string;
+    readonly fates?: readonly TaskFate[] | undefined;
+  }) => Effect.Effect<InstallNotice>;
+}
+const ROLE_OVERRIDES = ".bridgecode/roles.override.json";
+/**
+ * Saves the models the user gave to roles where the engine reads them on every call. A role that
+ * did not change keeps its whole entry, which may hold more than a model and an effort.
+ */
+function writeRoleModels(root: string, roles: RoleModels): void {
+  const file = NodePath.join(root, ROLE_OVERRIDES);
+  let current: Record<string, { model?: string; effort?: string } | undefined> = {};
+  try {
+    current = JSON.parse(NodeFS.readFileSync(file, "utf8")) ?? {};
+  } catch {
+    // None yet, or one the engine cannot read either: the new one replaces it.
+  }
+  const entries = Object.entries(roles).map(([role, { model, effort }]) => {
+    const kept = current[role];
+    return [role, kept?.model === model && kept.effort === effort ? kept : { model, effort }];
+  });
+  if (entries.length === 0) NodeFS.rmSync(file, { force: true });
+  else writeAtomic(file, `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`);
+}
+/** What the app added beside the engine's own files, and the folders those leave empty. */
+function clearInstall(root: string): void {
+  for (const file of [ROLE_OVERRIDES, RECEIPT_PUBLIC_KEY])
+    NodeFS.rmSync(NodePath.join(root, file), { force: true });
+  for (const dir of [".bridgecode/engine/cards", ".bridgecode/engine", ".bridgecode", "bridgecode"])
+    try {
+      NodeFS.rmdirSync(NodePath.join(root, dir));
+    } catch {
+      // Not there, or it holds something of the user's: it stays.
+    }
 }
 const next = "Open Settings > Engine";
 const failure = (notice: string): InstallNotice => ({ state: "failed", notice, next, wrote: 0 });
@@ -2020,6 +2060,23 @@ export const makeInstaller = (input: {
       }).pipe(Effect.result);
       if (write._tag === "Failure") return failure(write.failure);
       return yield* doctor(root, 1);
+    });
+    /** The engine refuses every command while a role is unknown to it, so none is ever written. */
+    const unknownRole = (roles: RoleModels | undefined) =>
+      Object.keys(roles ?? {}).find((role) => !(ROLES as readonly string[]).includes(role));
+    const saveRoles = Effect.fn("BridgecodeSpine.saveRoles")(function* (
+      root: string,
+      roles: RoleModels | undefined,
+      result: InstallNotice,
+    ) {
+      if (roles === undefined || result.state !== "ready") return result;
+      const saved = yield* Effect.try({
+        try: () => writeRoleModels(root, roles),
+        catch: (cause) => String(cause),
+      }).pipe(Effect.result);
+      return saved._tag === "Failure"
+        ? failure(`Could not save the models by role: ${saved.failure}`)
+        : result;
     });
     // An update affects tasks of an older flow; an edition or profile change replaces the policy
     // and roles every open task runs on, so it affects them all.
@@ -2338,22 +2395,25 @@ export const makeInstaller = (input: {
     return {
       open: ({ projectRoot, autoInstall }) =>
         locked(projectRoot, (root) => check(root, autoInstall)),
-      install: ({ projectRoot, edition = "fusion", extensions = [] }) =>
+      install: ({ projectRoot, edition = "fusion", extensions = [], roles }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
+            const unknown = unknownRole(roles);
+            if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
             if (installedVersion(root) === APP_PACKAGE_VERSION) return yield* doctor(root);
             const existing = yield* check(root, true);
             if (existing.state !== "offer" && existing.state !== "manual") return existing;
             const repository = yield* ensureRepository(root);
             if (repository !== null)
               return failure(`Could not create the local Git repository: ${repository}`);
-            return yield* run(root, [
+            const result = yield* run(root, [
               "install",
               "--edition",
               edition,
               ...extensions.flatMap((x) => ["--extension", x]),
               "--no-hooks",
             ]);
+            return yield* saveRoles(root, roles, result);
           }),
         ),
       repair: ({ projectRoot, fates }) =>
@@ -2423,7 +2483,7 @@ export const makeInstaller = (input: {
           edition?: string;
           roles?: Record<string, Array<Record<string, unknown>>>;
         } | null;
-        const overrides = read(".bridgecode/roles.override.json") as Record<
+        const overrides = read(ROLE_OVERRIDES) as Record<
           string,
           { model?: string; effort?: string }
         > | null;
@@ -2456,14 +2516,7 @@ export const makeInstaller = (input: {
           }));
         }
         if (data)
-          for (const role of [
-            "planner",
-            "reviewer",
-            "loop-breaker",
-            "explorer",
-            "builder-dynamic",
-            "builder-mechanical",
-          ]) {
+          for (const role of ROLES) {
             if (!Array.isArray(roles[role]) || (roles[role] as unknown[]).length === 0)
               roles[role] = [
                 {
@@ -2500,9 +2553,11 @@ export const makeInstaller = (input: {
           tasks: tasks?.stdout ?? "",
         };
       }),
-      changeChoice: ({ projectRoot, edition = "fusion", extensions = [], fates }) =>
+      changeChoice: ({ projectRoot, edition = "fusion", extensions = [], roles, fates }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
+            const unknown = unknownRole(roles);
+            if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
             const metadata = choiceMetadata(root);
             if (metadata === null)
               return failure(
@@ -2520,7 +2575,7 @@ export const makeInstaller = (input: {
                   .sort()
                   .join("\0")
             )
-              return yield* doctor(root);
+              return yield* saveRoles(root, roles, yield* doctor(root));
             const resolution = yield* resolveTasks(root, fates, true);
             if (resolution.notice !== null) return resolution.notice;
             if (!sameEdition) {
@@ -2539,7 +2594,27 @@ export const makeInstaller = (input: {
                 : ["--no-extensions"]),
               "--no-hooks",
             ]);
-            return { ...result, continuations: resolution.continuations };
+            return {
+              ...(yield* saveRoles(root, roles, result)),
+              continuations: resolution.continuations,
+            };
+          }),
+        ),
+      uninstall: ({ projectRoot, fates }) =>
+        locked(projectRoot, (root) =>
+          Effect.gen(function* () {
+            if (choiceMetadata(root) === null) return failure("Bridgecode is not installed here.");
+            const resolution = yield* resolveTasks(root, fates, true);
+            if (resolution.notice !== null) return resolution.notice;
+            const removed = yield* cli(root, "uninstall");
+            if (removed.status !== 0)
+              return failure(removed.stderr.trim() || removed.stdout.trim() || "Uninstall failed.");
+            clearInstall(root);
+            return {
+              state: "ready",
+              notice: "Bridgecode was removed from this project.",
+              wrote: 1,
+            };
           }),
         ),
     } satisfies Installer;
@@ -2715,6 +2790,16 @@ export const changeChoice = (
     readonly fates?: readonly TaskFate[] | undefined;
   },
 ) => operation(input.stateDir, input.projectRoot, (i) => i.changeChoice(input));
+/** Removes the engine and remembers it, so opening the folder again does not offer to install it. */
+export const uninstallProject = Effect.fn("BridgecodeSpine.uninstallProject")(function* (input: {
+  readonly stateDir: string;
+  readonly projectRoot: string;
+  readonly fates?: readonly TaskFate[] | undefined;
+}) {
+  const result = yield* operation(input.stateDir, input.projectRoot, (i) => i.uninstall(input));
+  if (result.state === "ready") yield* declineProject(input);
+  return result;
+});
 export const engineReport = Effect.fn("BridgecodeSpine.engineReport")(function* (input: {
   readonly stateDir: string;
   readonly projectRoot: string;

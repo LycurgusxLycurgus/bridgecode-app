@@ -4794,6 +4794,7 @@ const layerWsRpc = (
                 projectRoot: project.value.workspaceRoot,
                 edition: input.edition,
                 extensions: input.extensions,
+                roles: input.roles,
               });
               const payload = {
                 projectRoot: project.value.workspaceRoot,
@@ -4854,6 +4855,20 @@ const layerWsRpc = (
               projectRoot: project.value.workspaceRoot,
             });
           }),
+          [WS_METHODS.projectsUninstallBridgecode]: Effect.fn("ws.projectsUninstallBridgecode")(
+            function* (input) {
+              const project = yield* projectStore
+                .findActiveByWorkspaceRoot(input.projectRoot)
+                .pipe(Effect.mapError(() => "Could not find the project."));
+              if (Option.isNone(project))
+                return yield* Effect.fail("The project is not open on this server.");
+              return yield* BridgecodeSpine.uninstallProject({
+                stateDir: config.stateDir,
+                projectRoot: project.value.workspaceRoot,
+                fates: input.fates,
+              });
+            },
+          ),
           [WS_METHODS.projectsDeclineBridgecode]: Effect.fn("ws.projectsDeclineBridgecode")(
             function* (input) {
               const project = yield* projectStore

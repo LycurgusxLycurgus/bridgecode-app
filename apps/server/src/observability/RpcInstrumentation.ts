@@ -40,6 +40,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsInstallBridgecode]: "orchestration",
   [WS_METHODS.projectsConfirmBridgecodeUpdate]: "orchestration",
   [WS_METHODS.projectsChangeBridgecodeChoice]: "orchestration",
+  [WS_METHODS.projectsUninstallBridgecode]: "orchestration",
   [WS_METHODS.projectsEngineReport]: "orchestration",
   [WS_METHODS.projectsDeclineBridgecode]: "orchestration",
   [WS_METHODS.serverProbe]: "server",

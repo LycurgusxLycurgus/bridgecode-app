@@ -72,6 +72,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.projectsInstallBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.projectsConfirmBridgecodeUpdate]: AuthSettingsWriteScope,
   [WS_METHODS.projectsChangeBridgecodeChoice]: AuthSettingsWriteScope,
+  [WS_METHODS.projectsUninstallBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.projectsDeclineBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.projectsEngineReport]: AuthOrchestrationReadScope,
   [WS_METHODS.serverProbe]: AuthOrchestrationReadScope,

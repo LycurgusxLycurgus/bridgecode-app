@@ -1508,6 +1508,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:change-bridgecode-choice",
       tag: WS_METHODS.projectsChangeBridgecodeChoice,
     }),
+    uninstallBridgecode: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:uninstall-bridgecode",
+      tag: WS_METHODS.projectsUninstallBridgecode,
+    }),
     confirmBridgecodeUpdate: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:confirm-bridgecode-update",
       tag: WS_METHODS.projectsConfirmBridgecodeUpdate,

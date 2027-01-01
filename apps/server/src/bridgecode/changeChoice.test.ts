@@ -131,5 +131,31 @@ it.effect("changes choices and holds edition changes for open tasks", () =>
       NodeFS.readFileSync(NodePath.join(root, "agentic/memory.md"), "utf8"),
       "keep this\n",
     );
+
+    // The user's own models by role, and back to the setup's.
+    const overrides = NodePath.join(root, ".bridgecode/roles.override.json");
+    const setup = { projectRoot: root, edition: "claude", extensions: [] } as const;
+    const own = { reviewer: { model: "claude-opus-5-6", effort: "high" } };
+    const chosen = yield* installer.changeChoice({ ...setup, roles: own });
+    assert.strictEqual(chosen.state, "ready", chosen.notice);
+    assert.deepStrictEqual(JSON.parse(NodeFS.readFileSync(overrides, "utf8")), own);
+    const recommended = yield* installer.changeChoice({ ...setup, roles: {} });
+    assert.strictEqual(recommended.state, "ready", recommended.notice);
+    assert.isFalse(NodeFS.existsSync(overrides));
+
+    // Removing takes only what was installed, and it can be installed again.
+    NodeFS.writeFileSync(NodePath.join(root, "mine.txt"), "mine\n");
+    const removed = yield* installer.uninstall({ projectRoot: root });
+    assert.strictEqual(removed.state, "ready", removed.notice);
+    // Its tasks set aside earlier are the user's: they stay.
+    assert.deepStrictEqual(NodeFS.readdirSync(NodePath.join(root, ".bridgecode")), ["archive"]);
+    assert.isFalse(NodeFS.existsSync(NodePath.join(root, "bridgecode")));
+    assert.strictEqual(NodeFS.readFileSync(NodePath.join(root, "mine.txt"), "utf8"), "mine\n");
+    assert.strictEqual(
+      NodeFS.readFileSync(NodePath.join(root, "agentic/memory.md"), "utf8"),
+      "keep this\n",
+    );
+    const again = yield* installer.install({ projectRoot: root });
+    assert.strictEqual(again.state, "ready", again.notice);
   }),
 );

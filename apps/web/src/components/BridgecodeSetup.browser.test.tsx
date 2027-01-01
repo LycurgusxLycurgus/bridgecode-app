@@ -63,16 +63,21 @@ vi.mock("@t3tools/client-runtime/state/runtime", async (original) => ({
     };
   },
 }));
-vi.mock("../state/server", () => ({
-  serverEnvironment: {
-    providersValueAtom: () => state.providersAtom,
-    repairBridgecode: "repair",
-    bridgecodeInstallNotice: () => ({}),
-    installBridgecode: "install",
-    declineBridgecode: "decline",
-    changeBridgecodeChoice: "change",
-  },
-}));
+vi.mock("../state/server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const report = Atom.make(null);
+  return {
+    serverEnvironment: {
+      providersValueAtom: () => state.providersAtom,
+      repairBridgecode: "repair",
+      bridgecodeInstallNotice: () => ({}),
+      installBridgecode: "install",
+      declineBridgecode: "decline",
+      changeBridgecodeChoice: "change",
+      engineReport: () => report,
+    },
+  };
+});
 import { act, fakeTimers, render } from "../../test/render";
 import { BridgecodeSetup, BridgecodeSetupHost, ChoiceStep, defaultChoice } from "./BridgecodeSetup";
 const environmentId = EnvironmentId.make("environment:test");

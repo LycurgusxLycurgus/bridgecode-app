@@ -1,4 +1,5 @@
 import { TaskFatePicker, type HeldTask, type Fates } from "./TaskFatePicker";
+import { refreshEngineReport } from "./engine/useEngineSetup";
 import { useStartTaskContinuations } from "../hooks/useStartTaskContinuations";
 import { BridgecodeMark } from "./BridgecodeMark";
 import { useAtomValue } from "@effect/atom-react";
@@ -33,8 +34,12 @@ export const extensionsOf = (c: Choice) => [
   ...(c.cheap === "off" ? [] : [`cheapgpt:${c.cheap}`]),
   ...(c.council === "off" ? [] : [`cloop:${c.council}`]),
 ];
-const profiles = { cheap, "cheap-100": cheap100, town, high };
-function advertises(providers: readonly ServerProvider[], model: string, effort: string): boolean {
+export const profiles = { cheap, "cheap-100": cheap100, town, high };
+export function advertises(
+  providers: readonly ServerProvider[],
+  model: string,
+  effort: string,
+): boolean {
   // The provider drivers and effort options as the server reports them (BridgecodeSpine's catalog).
   const driver = model.startsWith("gpt-") ? "codex" : "claudeAgent";
   const normalized = model.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -75,17 +80,23 @@ function rootUnavailable(
     ? null
     : m(msg`Opus 5.5 at medium is not advertised by a signed-in Claude instance.`);
 }
+const notAdvertised = (
+  m: MessageResolver,
+  row: { readonly model: string; readonly effort: string },
+) =>
+  m(
+    msg`${{ model: row.model }} at ${{ effort: row.effort }} is not advertised by a signed-in ${{ provider: row.model.startsWith("gpt-") ? "codex" : "claude" }} instance.`,
+  );
 function unavailable(
   m: MessageResolver,
   providers: readonly ServerProvider[],
   edition: Choice["edition"],
   profile: keyof typeof profiles,
+  replaced: Readonly<Record<string, unknown>> = {},
 ): string | null {
   for (const row of profiles[profile].editions[edition].rows) {
-    if (!advertises(providers, row.model, row.effort))
-      return m(
-        msg`${{ model: row.model }} at ${{ effort: row.effort }} is not advertised by a signed-in ${{ provider: row.model.startsWith("gpt-") ? "codex" : "claude" }} instance.`,
-      );
+    if (replaced[row.role] === undefined && !advertises(providers, row.model, row.effort))
+      return notAdvertised(m, row);
   }
   return null;
 }
@@ -93,11 +104,21 @@ export function choiceUnavailable(
   m: MessageResolver,
   providers: readonly ServerProvider[],
   choice: Choice,
+  /** The models the user gave to roles: what the setup would give those no longer matters. */
+  roles: Readonly<Record<string, { readonly model: string; readonly effort: string }>> = {},
 ): string | null {
+  const custom = Object.values(roles).find(
+    ({ model, effort }) => !advertises(providers, model, effort),
+  );
   return (
     rootUnavailable(m, providers, choice.edition) ??
-    (choice.cheap === "off" ? null : unavailable(m, providers, choice.edition, choice.cheap)) ??
-    (choice.council === "off" ? null : unavailable(m, providers, choice.edition, choice.council))
+    (choice.cheap === "off"
+      ? null
+      : unavailable(m, providers, choice.edition, choice.cheap, roles)) ??
+    (choice.council === "off"
+      ? null
+      : unavailable(m, providers, choice.edition, choice.council, roles)) ??
+    (custom === undefined ? null : notAdvertised(m, custom))
   );
 }
 export const CHOICE_PARTS = ["edition", "cheap", "council"] as const;
@@ -321,6 +342,7 @@ export function BridgecodeSetup({
         ...(confirm ? { fates: tasks.map(({ slug }) => ({ slug, fate: fates[slug]! })) } : {}),
       },
     });
+    refreshEngineReport(environmentId, notice.projectRoot);
     if (result._tag === "Failure") {
       setMessage(gt`Could not change the choice. Open Settings > Engine.`);
       setPhase("failed");
@@ -365,6 +387,7 @@ export function BridgecodeSetup({
             extensions: extensionsOf(defaultChoice),
           },
         }).then((result) => {
+          refreshEngineReport(environmentId, notice.projectRoot);
           if (result._tag === "Success" && result.value.state === "ready") {
             setPhase("choice");
           } else {
@@ -387,6 +410,7 @@ export function BridgecodeSetup({
       environmentId,
       input: { projectRoot: notice.projectRoot },
     });
+    refreshEngineReport(environmentId, notice.projectRoot);
     if (result._tag === "Success" && result.value.state === "ready") {
       onClose();
       return;

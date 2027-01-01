@@ -550,6 +550,7 @@ export const WS_METHODS = {
   projectsInstallBridgecode: "projects.installBridgecode",
   projectsConfirmBridgecodeUpdate: "projects.confirmBridgecodeUpdate",
   projectsChangeBridgecodeChoice: "projects.changeBridgecodeChoice",
+  projectsUninstallBridgecode: "projects.uninstallBridgecode",
   projectsEngineReport: "projects.engineReport",
   projectsDeclineBridgecode: "projects.declineBridgecode",
   projectsEnsureScratch: "projects.ensureScratch",
@@ -1883,10 +1884,15 @@ const WsProjectsRepairBridgecodeRpc = Rpc.make(WS_METHODS.projectsRepairBridgeco
   error: Schema.Union([Schema.String, EnvironmentAuthorizationError]),
 });
 
+const BridgecodeRoleModels = Schema.Record(
+  Schema.String,
+  Schema.Struct({ model: Schema.String, effort: Schema.String }),
+);
 export const ProjectInstallBridgecodeInput = Schema.Struct({
   projectRoot: Schema.String,
   edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
   extensions: Schema.Array(Schema.String),
+  roles: Schema.optional(BridgecodeRoleModels),
 });
 export type ProjectInstallBridgecodeInput = typeof ProjectInstallBridgecodeInput.Type;
 export const ProjectConfirmBridgecodeUpdateInput = Schema.Struct({
@@ -1919,8 +1925,14 @@ const WsProjectsChangeBridgecodeChoiceRpc = Rpc.make(WS_METHODS.projectsChangeBr
     projectRoot: Schema.String,
     edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
     extensions: Schema.Array(Schema.String),
+    roles: Schema.optional(BridgecodeRoleModels),
     fates: Schema.optional(TaskFates),
   }),
+  success: BridgecodeOperationResult,
+  error: Schema.Union([Schema.String, EnvironmentAuthorizationError]),
+});
+const WsProjectsUninstallBridgecodeRpc = Rpc.make(WS_METHODS.projectsUninstallBridgecode, {
+  payload: Schema.Struct({ projectRoot: Schema.String, fates: Schema.optional(TaskFates) }),
   success: BridgecodeOperationResult,
   error: Schema.Union([Schema.String, EnvironmentAuthorizationError]),
 });
@@ -3041,6 +3053,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsInstallBridgecodeRpc,
   WsProjectsConfirmBridgecodeUpdateRpc,
   WsProjectsChangeBridgecodeChoiceRpc,
+  WsProjectsUninstallBridgecodeRpc,
   WsProjectsEngineReportRpc,
   WsProjectsDeclineBridgecodeRpc,
   WsShellOpenInEditorRpc,

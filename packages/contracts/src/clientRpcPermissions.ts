@@ -23,6 +23,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectsInstallBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.projectsConfirmBridgecodeUpdate]: AuthSettingsWriteScope,
   [WS_METHODS.projectsChangeBridgecodeChoice]: AuthSettingsWriteScope,
+  [WS_METHODS.projectsUninstallBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.projectsDeclineBridgecode]: AuthSettingsWriteScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
