@@ -1,6 +1,6 @@
 # Go back to an earlier version
 
-An update can change Bridgecode's database, and an earlier version isn't made for the changed one. It may still open it, but don't use it that way: it doesn't know the new format, so what it saves could be lost or damaged. Before the first start after such an update, Bridgecode saves a copy of the database as it was. With that copy you can return to the version you had.
+An update can change Bridgecode's database, and an earlier version isn't made for the changed one. It may refuse to open it. If it does open it, don’t use it that way: it doesn’t know the new format, so what it saves could be lost or damaged. Before the first start after such an update, Bridgecode saves a copy of the database as it was. With that copy you can return to the version you had.
 
 Threads and messages created after the update are not in the copy, so they won't appear in the earlier version. Your project files and Git history are not affected.
 
