@@ -20,3 +20,4 @@ What future work must know. Each line says what a document holds; open the one y
 
 - `temporary/FUTURE-TASKS.md`: the roadmap. `agentic/done/` and `agentic/tasks/`: finished work and the owner's earlier messages.
 - Packaged test copies need their own `APPDATA` and `T3CODE_HOME`, because the owner may have the app open.
+- The development copy takes `apps/server` as its project and installs Bridgecode inside it. Start it with `T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD=false`, its own `T3CODE_HOME`, and no keys in its environment: an agent tried there can print them.

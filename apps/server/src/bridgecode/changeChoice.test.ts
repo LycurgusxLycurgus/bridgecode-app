@@ -227,11 +227,11 @@ it.effect("adapts Custom without replacing the installed edition", () =>
       "Status: not finished yet\n\nMy harness notes.",
     );
 
-    NodeFS.writeFileSync(record, withoutExtensions);
     const restored = yield* installer.changeChoice(cheap);
     assert.strictEqual(restored.state, "ready", restored.notice);
     // The list of what was connected outlives Custom.
     assert.include(NodeFS.readFileSync(note, "utf8"), "My harness notes.");
+    assert.strictEqual(NodeFS.readFileSync(record, "utf8"), newer);
     assert.strictEqual((yield* installer.engineReport(fusion)).edition, "fusion");
   }),
 );

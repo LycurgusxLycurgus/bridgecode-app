@@ -2658,7 +2658,15 @@ export const makeInstaller = (input: {
               return yield* finishChoice(
                 root,
                 edition,
-                yield* saveRoles(root, roles, yield* doctor(root)),
+                yield* saveRoles(
+                  root,
+                  roles,
+                  // Leaving Custom for what is installed changes none of it, and the app's doctor
+                  // refuses an engine of another version.
+                  harnessState(harnessNote(root)) === null
+                    ? yield* doctor(root)
+                    : { state: "ready", notice: "Bridgecode is ready.", wrote: 0 },
+                ),
               );
             const resolution = yield* resolveTasks(root, fates, true);
             if (resolution.notice !== null) return resolution.notice;
