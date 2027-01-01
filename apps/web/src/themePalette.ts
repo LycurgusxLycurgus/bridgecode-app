@@ -1,8 +1,8 @@
-import type { EnvironmentTheme } from "@t3tools/contracts";
+import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "./i18n/messages";
@@ -47,7 +47,7 @@ import {
   GROVE_THEME,
   IRIS_THEME,
   OCEAN_THEME,
-  T3_CHAT_THEME,
+  BRIDGECODE_PIXEL_THEME,
   RESERVED_THEME_IDS,
   APP_THEME_VARIABLES,
   THEME_COLOR_ROLES,
@@ -74,7 +74,14 @@ import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
+export {
+  EMBER_THEME,
+  GROVE_THEME,
+  IRIS_THEME,
+  OCEAN_THEME,
+  BRIDGECODE_PIXEL_THEME,
+  THEME_COLOR_ROLES,
+};
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
 export {
   createVividThemeColors,
@@ -98,7 +105,7 @@ export type {
   ThemeVariantOverrides,
 } from "@t3tools/shared/themeFile";
 
-const T3_CHAT_THEME_ID = "t3-chat" as const;
+const BRIDGECODE_PIXEL_THEME_ID = "bridgecode-pixel" as const;
 const GROVE_THEME_ID = "grove" as const;
 const OCEAN_THEME_ID = "ocean" as const;
 const EMBER_THEME_ID = "ember" as const;
@@ -109,6 +116,8 @@ export const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
 export const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
 const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
 
+/** The theme Bridgecode Pixel replaced; whoever had chosen it gets Pixel. */
+const LEGACY_T3_CHAT_THEME_ID = "t3-chat";
 const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
 
 export const ThemePreference = Schema.String;
@@ -302,7 +311,7 @@ function publishedThemeColors(
   const base =
     appearance === theme.appearance && theme.canvas !== undefined && theme.accent !== undefined
       ? createVividThemeColors(appearance, theme.canvas, theme.accent)
-      : getDefaultThemeColors(appearance);
+      : getStandardPaintedThemeColors(appearance);
   return { ...base, ...lenientThemeColorOverrides(colors ?? {}) };
 }
 
@@ -438,7 +447,8 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
 }
 
 const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
-  [LEGACY_T3_CHAT_DARK_THEME_ID]: T3_CHAT_THEME_ID,
+  [LEGACY_T3_CHAT_THEME_ID]: BRIDGECODE_PIXEL_THEME_ID,
+  [LEGACY_T3_CHAT_DARK_THEME_ID]: BRIDGECODE_PIXEL_THEME_ID,
   "t3-grove": GROVE_THEME_ID,
   "t3-ocean": OCEAN_THEME_ID,
   "t3-ember": EMBER_THEME_ID,
@@ -463,13 +473,20 @@ function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
   return theme === LEGACY_T3_CHAT_DARK_THEME_ID ? "dark" : null;
 }
 
-// index.css paints the light bubble a step darker than the shared palette mobile uses.
+// Roles where index.css visibly differs from the shared palette mobile uses: the message
+// bubbles, and the true black dark canvas, chrome, toolbar and terminal.
 const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
   light: { messageSurface: "#ebebed" },
-  dark: { canvas: "#000000", messageSurface: "#1e1e1e" },
+  dark: {
+    canvas: "#000000",
+    chrome: "#000000",
+    toolbar: "#000000",
+    terminalBackground: "#000000",
+    messageSurface: "#1e1e1e",
+  },
 };
 
-/** The standard theme as index.css paints it, for solves that measure the page. */
+/** Close to what index.css paints with no theme selected; other roles, like muted text, differ. */
 function getStandardPaintedThemeColors(appearance: ThemeAppearance): ThemeColors {
   return { ...getStandardThemeColors(appearance), ...STANDARD_WEB_PAINTED_COLORS[appearance] };
 }

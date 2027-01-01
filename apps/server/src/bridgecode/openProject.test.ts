@@ -7,8 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Lifecycle from "../serverLifecycleEvents.ts";
-import { makeInstaller, openProject, receiptKeys } from "./BridgecodeSpine.ts";
-import { buildAppPackageSync } from "./appPackage.ts";
+import { openProject } from "./BridgecodeSpine.ts";
 
 const temp = (prefix: string) => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
 
@@ -68,25 +67,4 @@ it.effect.each(cases)(
       ),
     );
   },
-);
-
-it.effect("the method the installer bundles sets a project up on its own", () =>
-  Effect.gen(function* () {
-    const packageRoot = NodePath.resolve(
-      import.meta.dirname,
-      "../../../desktop/resources/bridgecode",
-    );
-    const stateDir = temp("bc-bundled-state-");
-    const pkg = buildAppPackageSync({ packageRoot, outDir: NodePath.join(stateDir, "package") });
-    const installer = yield* makeInstaller({
-      package: pkg,
-      publicKeyPem: receiptKeys(stateDir).publicKeyPem,
-    });
-    const projectRoot = temp("bc-bundled-project-");
-    const notice = yield* installer.install({ projectRoot });
-    assert.strictEqual(notice.state, "ready", notice.notice);
-    assert.isTrue(
-      NodeFS.existsSync(NodePath.join(projectRoot, ".bridgecode", "engine", "engine.mjs")),
-    );
-  }),
 );

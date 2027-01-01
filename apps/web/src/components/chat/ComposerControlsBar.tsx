@@ -3,22 +3,22 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
+import { useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
+import { ComposerEngineView, EngineFooterButton } from "./ComposerEngine";
+import { HeldTasksDialog, useEngineSetup } from "../engine/useEngineSetup";
 import {
   ComposerFooterModeControls,
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type RuntimeMode,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
@@ -43,6 +43,8 @@ const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-for
 export function ComposerControlsBar(props: {
   environmentId: EnvironmentId;
   workspaceCwd: string | null;
+  /** The project's own folder, where the engine lives; a thread may work in a worktree of it. */
+  projectRoot: string | null;
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
   draftId: ChatComposerProps["draftId"];
@@ -185,6 +187,14 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
+  const engine = useEngineSetup(environmentId, props.projectRoot, selectedModelSelection);
+  const [engineView, setEngineView] = useState(false);
+  const engineOpen = modelPickerOpen && engineView;
+  // However the menu closed, it opens on the models again, and what was being prepared ends.
+  if (engineView && !modelPickerOpen) {
+    setEngineView(false);
+    if (!engine.busy) engine.discard();
+  }
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -233,7 +243,27 @@ export function ComposerControlsBar(props: {
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
+          engineButton={<EngineFooterButton setup={engine} onClick={() => setEngineView(true)} />}
         />
+      }
+      replacement={
+        engineOpen
+          ? {
+              label: gt`Engine setup`,
+              content: (
+                <ComposerEngineView
+                  setup={engine}
+                  leadModel={
+                    selectedProviderModels.find((model) => model.slug === selectedModel)?.name ??
+                    selectedModel
+                  }
+                  leadDriver={selectedProvider}
+                  hasProject={props.projectRoot !== null}
+                  onBack={() => setEngineView(false)}
+                />
+              ),
+            }
+          : null
       }
       terminalOpen={terminalOpen}
       open={modelPickerOpen}
@@ -269,7 +299,7 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-
+      <HeldTasksDialog setup={engine} />
       <>
         {restingBlockDefs.map((def, index) => {
           const hidden = index >= restingBlockDefs.length - restingHiddenBlockCount;

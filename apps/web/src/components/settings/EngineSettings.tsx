@@ -1,50 +1,21 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState, type ReactNode } from "react";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
-import { useStartTaskContinuations } from "../../hooks/useStartTaskContinuations";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { serverEnvironment } from "../../state/server";
+import { choiceOptions, type Choice } from "../BridgecodeSetup";
 import {
-  CHOICE_PARTS,
-  choiceOptions,
-  choiceUnavailable,
-  defaultChoice,
-  extensionsOf,
-  withChoice,
-  type Choice,
-  type ChoicePart,
-} from "../BridgecodeSetup";
+  HeldTasksDialog,
+  useEngineReport,
+  useEngineSetup,
+  type EngineReport,
+} from "../engine/useEngineSetup";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { TaskFatePicker, type Fates, type HeldTask } from "../TaskFatePicker";
 import { Button } from "../ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "../ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
-type EngineReport = {
-  readonly installedVersion: string | null;
-  readonly bundledVersion: string;
-  readonly edition: string | null;
-  readonly extensions: readonly string[];
-  readonly roles: Record<string, unknown>;
-  readonly doctor: unknown;
-  readonly tasks: string;
-};
-type RoleRow = { readonly model?: string; readonly effort?: string; readonly source?: string };
 type Doctor = {
   readonly ok?: boolean;
   readonly error?: string;
@@ -52,59 +23,22 @@ type Doctor = {
   readonly warnings?: readonly string[];
 };
 
-const ROLES = [
-  ["planner", msg`Planner`],
-  ["reviewer", msg`Reviewer`],
-  ["loop-breaker", msg`Loop-breaker`],
-  ["explorer", msg`Explorer`],
-  ["builder-dynamic", msg`Builder`],
-  ["builder-mechanical", msg`Builder, simple work`],
-] as const;
-const PART_TITLES = {
-  edition: msg`Edition`,
-  cheap: msg`Cheap`,
-  council: msg`Council (cLoop)`,
-} as const;
-const PART_DESCRIPTIONS = {
-  edition: msg`Who leads the work and which models can take the other roles.`,
-  cheap: msg`Gives the building to models that cost less.`,
-  council: msg`Asks for a second opinion on plans and reviews.`,
-} as const;
-
-/** The installed setup, as the choices that produce it. */
-function installedChoice({ installedVersion, edition, extensions }: EngineReport): Choice {
-  if (installedVersion === null) return defaultChoice;
-  return {
-    edition: edition === "claude" || edition === "codex" ? edition : "fusion",
-    cheap: extensions.includes("cheapgpt-cheap-100")
-      ? "cheap-100"
-      : extensions.includes("cheapgpt-cheap")
-        ? "cheap"
-        : "off",
-    council: extensions.includes("cloop-high")
-      ? "high"
-      : extensions.includes("cloop-town")
-        ? "town"
-        : "off",
-  };
-}
 const editionLabel = (m: ReturnType<typeof useMessages>, edition: string | null) =>
-  edition === "claude"
-    ? m(msg`Claude only`)
-    : edition === "codex"
-      ? m(msg`Codex only`)
-      : edition === "fusion" || edition === "exp"
-        ? m(msg`Fusion`)
-        : (edition ?? "?");
-/** "4.6.7-app.12 · Fusion · cheapgpt-cheap": what a folder runs now, in one line. */
+  edition === "custom"
+    ? m(msg`Custom`)
+    : edition === "claude"
+      ? m(msg`Claude only`)
+      : edition === "codex"
+        ? m(msg`Codex only`)
+        : edition === "fusion" || edition === "exp"
+          ? m(msg`Fusion`)
+          : (edition ?? "?");
 function useInstalledSummary() {
   const m = useMessages();
   return (report: EngineReport) =>
     report.installedVersion === null
       ? m(msg`Not installed`)
-      : [report.installedVersion, editionLabel(m, report.edition), ...report.extensions].join(
-          " · ",
-        );
+      : [report.installedVersion, editionLabel(m, report.edition)].join(" · ");
 }
 
 export function EngineSettings() {
@@ -174,16 +108,6 @@ export function EngineSettings() {
   );
 }
 
-function useEngineReport(environmentId: EnvironmentId, projectRoot: string) {
-  const atom = serverEnvironment.engineReport({ environmentId, input: { projectRoot } });
-  const result = useAtomValue(atom);
-  return {
-    report: AsyncResult.getOrElse(result, () => null) as EngineReport | null,
-    loading: result._tag === "Initial" || result.waiting,
-    refresh: () => appAtomRegistry.refresh(atom),
-  };
-}
-
 /** One project in the list: what it runs, and the way to its own page. */
 function EngineProjectRow({
   environmentId,
@@ -228,77 +152,9 @@ function EngineProject({
   readonly projectRoot: string;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const { report, loading, refresh } = useEngineReport(environmentId, projectRoot);
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? [];
-  const [selectedChoice, setChoice] = useState<Choice | null>(null);
-  const current = report === null ? defaultChoice : installedChoice(report);
-  const choice = selectedChoice ?? current;
-  const [pending, setPending] = useState("");
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [held, setHeld] = useState<{
-    action: "repair" | "update" | "change";
-    tasks: readonly HeldTask[];
-  } | null>(null);
-  const [fates, setFates] = useState<Fates>({});
-  const startContinuations = useStartTaskContinuations();
-  const run = async (
-    action: "install" | "repair" | "update" | "change",
-    tasks?: readonly HeldTask[],
-  ) => {
-    const selected = tasks?.map(({ slug }) => ({ slug, fate: fates[slug]! }));
-    setPending(action);
-    setMessage("");
-    const target = {
-      environmentId,
-      input: { projectRoot, ...(selected ? { fates: selected } : {}) },
-    };
-    const response =
-      action === "install"
-        ? await runAtomCommand(appAtomRegistry, serverEnvironment.installBridgecode, {
-            environmentId,
-            input: { projectRoot, edition: choice.edition, extensions: extensionsOf(choice) },
-          })
-        : action === "repair"
-          ? await runAtomCommand(appAtomRegistry, serverEnvironment.repairBridgecode, target)
-          : action === "update"
-            ? await runAtomCommand(
-                appAtomRegistry,
-                serverEnvironment.confirmBridgecodeUpdate,
-                target,
-              )
-            : await runAtomCommand(appAtomRegistry, serverEnvironment.changeBridgecodeChoice, {
-                environmentId,
-                input: {
-                  projectRoot,
-                  edition: choice.edition,
-                  extensions: extensionsOf(choice),
-                  ...(selected ? { fates: selected } : {}),
-                },
-              });
-    if (response._tag === "Failure") {
-      setFailed(true);
-      setMessage(gt`The operation failed. Try again.`);
-    } else {
-      setFailed(!["ready", "update-held"].includes(response.value.state));
-      setMessage(response.value.notice);
-      if (response.value.state === "update-held" && action !== "install") {
-        setHeld({ action, tasks: response.value.tasks ?? [] });
-        setFates({});
-      } else {
-        setHeld(null);
-        if (response.value.state === "ready") setChoice(null);
-        try {
-          await startContinuations(environmentId, projectRoot, response.value.continuations ?? []);
-        } catch {
-          setMessage(gt`The change finished, but a new session could not be started.`);
-        }
-      }
-    }
-    setPending("");
-    refresh();
-  };
+  const setup = useEngineSetup(environmentId, projectRoot);
+  const { report, loading, refresh, providers, choice, installed, action, reason } = setup;
+  const { busy, pending, message, failed, held } = setup;
   if (report === null)
     return (
       <SettingsSection title={gt`Engine in this project`}>
@@ -322,13 +178,6 @@ function EngineProject({
         />
       </SettingsSection>
     );
-  const installed = report.installedVersion !== null;
-  const outdated = installed && report.installedVersion !== report.bundledVersion;
-  const changed = CHOICE_PARTS.some((part) => choice[part] !== current[part]);
-  const reason = choiceUnavailable(m, providers, choice);
-  const busy = pending !== "" || held !== null;
-  // One main action at a time: install what is missing, apply what was changed, or update what is old.
-  const action = !installed ? "install" : changed ? "change" : outdated ? "update" : null;
   return (
     <>
       <EngineReportView
@@ -336,26 +185,52 @@ function EngineProject({
         projectRoot={projectRoot}
         repair={
           installed || failed ? (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void run("repair")}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setup.run("repair")}>
               <T>Repair</T>
             </Button>
           ) : undefined
         }
       >
-        {CHOICE_PARTS.map((part) => (
-          <ChoiceRow
-            key={part}
-            part={part}
-            choice={choice}
-            providers={providers}
-            disabled={busy}
-            onChange={setChoice}
+        <ChoiceRow
+          choice={choice}
+          providers={providers}
+          disabled={busy}
+          onChange={setup.setChoice}
+        />
+        {setup.harness !== null ? (
+          <SettingsRow
+            title={gt`Custom`}
+            description={
+              setup.harness === "finished"
+                ? gt`Its agent confirmed that Bridgecode works. What it connected, and what it cannot do there, is in agentic/harness.md.`
+                : gt`Not finished: its agent has not confirmed that Bridgecode works. Continue that conversation, or send the first message again.`
+            }
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setup.run("change")}
+              >
+                <T>Send first message again</T>
+              </Button>
+            }
           />
-        ))}
-        {action !== null || pending !== "" || message !== "" ? (
+        ) : null}
+        {installed && action !== "remove" ? (
+          <SettingsRow
+            title="Bridgecode"
+            control={
+              <Button size="sm" variant="outline" disabled={busy} onClick={setup.askRemove}>
+                <T>Remove from this project</T>
+              </Button>
+            }
+          />
+        ) : null}
+        {action !== null || pending !== null || message !== "" ? (
           <SettingsRow
             title={
-              pending !== ""
+              pending !== null
                 ? gt`Working…`
                 : action === "install"
                   ? gt`Ready to install`
@@ -363,46 +238,51 @@ function EngineProject({
                     ? gt`You changed the setup`
                     : action === "update"
                       ? gt`Update available`
-                      : failed
-                        ? gt`Could not finish`
-                        : gt`Done`
+                      : action === "remove"
+                        ? gt`Remove from this project`
+                        : failed
+                          ? gt`Could not finish`
+                          : gt`Done`
             }
             description={
-              action === "install"
-                ? gt`Adds Bridgecode to this project with the choices above.`
-                : action === "change"
-                  ? gt`Applying installs it again here with the choices above.`
-                  : action === "update"
-                    ? gt`The app brings ${{ version: report.bundledVersion }}.`
-                    : undefined
+              action === "change" && choice === "custom" ? (
+                gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
+              ) : action === "update" ? (
+                gt`The app brings ${{ version: report.bundledVersion }}.`
+              ) : action === "remove" ? (
+                <T>
+                  Bridgecode's files leave this project. Your code and the agentic folder, with your
+                  goals and tasks, stay. You can install it again at any time.
+                </T>
+              ) : undefined
             }
             status={
-              (message && !held) || (action !== null && action !== "update" && reason) ? (
+              (message && !held) || reason ? (
                 <span role={failed ? "alert" : "status"}>{message || reason}</span>
               ) : undefined
             }
             control={
               action === null ? undefined : (
                 <span className="flex items-center justify-end gap-2">
-                  {action === "change" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setChoice(null)}
-                    >
-                      <T>Discard</T>
+                  {action === "change" ||
+                  action === "remove" ||
+                  (action === "install" && setup.changed) ? (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={setup.discard}>
+                      {action === "remove" ? <T>Keep it</T> : <T>Discard</T>}
                     </Button>
                   ) : null}
                   <Button
                     size="sm"
-                    disabled={busy || (action !== "update" && reason !== null)}
-                    onClick={() => void run(action)}
+                    variant={action === "remove" ? "destructive" : "default"}
+                    disabled={busy || reason !== null}
+                    onClick={() => setup.run(action)}
                   >
                     {action === "install" ? (
                       <T>Install</T>
                     ) : action === "change" ? (
                       <T>Apply</T>
+                    ) : action === "remove" ? (
+                      <T>Remove</T>
                     ) : (
                       <T>Update</T>
                     )}
@@ -413,75 +293,39 @@ function EngineProject({
           />
         ) : null}
       </EngineReportView>
-      <Dialog
-        open={held !== null}
-        onOpenChange={(open) => {
-          if (!open && pending === "") setHeld(null);
-        }}
-      >
-        {held ? (
-          <DialogPopup showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle>
-                <T>You have open tasks</T>
-              </DialogTitle>
-              <DialogDescription>{message}</DialogDescription>
-            </DialogHeader>
-            <DialogPanel>
-              <TaskFatePicker tasks={held.tasks} fates={fates} onChange={setFates} />
-            </DialogPanel>
-            <DialogFooter variant="bare">
-              <Button variant="outline" disabled={pending !== ""} onClick={() => setHeld(null)}>
-                <T>Cancel</T>
-              </Button>
-              <Button
-                disabled={pending !== "" || held.tasks.some((task) => !fates[task.slug])}
-                onClick={() => void run(held.action, held.tasks)}
-              >
-                <T>Confirm change</T>
-              </Button>
-            </DialogFooter>
-          </DialogPopup>
-        ) : null}
-      </Dialog>
+      <HeldTasksDialog setup={setup} />
     </>
   );
 }
 
 function ChoiceRow({
-  part,
   choice,
   providers,
   disabled,
   onChange,
 }: {
-  readonly part: ChoicePart;
   readonly choice: Choice;
   readonly providers: Parameters<typeof choiceOptions>[1];
   readonly disabled: boolean;
-  readonly onChange: (choice: Choice) => void;
+  readonly onChange: (value: Choice) => void;
 }) {
   const m = useMessages();
-  const options = choiceOptions(m, providers, choice, part);
-  const selected = options.find((option) => option.value === choice[part]);
+  const options = choiceOptions(m, providers);
+  const selected = options.find((option) => option.value === choice);
   return (
     <SettingsRow
-      title={m(PART_TITLES[part])}
-      description={
-        part !== "edition" && choice[part] !== "off"
-          ? selected?.description
-          : m(PART_DESCRIPTIONS[part])
-      }
+      title={m(msg`Edition`)}
+      description={selected?.description}
       control={
         <Select
-          value={choice[part] as string}
+          value={choice as string}
           disabled={disabled}
           onValueChange={(value) => {
-            if (value !== null) onChange(withChoice(choice, part, value));
+            if (value !== null) onChange(value as Choice);
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={m(PART_TITLES[part])}>
-            <SelectValue>{() => selected?.label ?? choice[part]}</SelectValue>
+          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={m(msg`Edition`)}>
+            <SelectValue>{() => selected?.label ?? choice}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
             {options.map((option) => (
@@ -519,7 +363,6 @@ export function EngineReportView({
   readonly children?: ReactNode;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const summary = useInstalledSummary();
   const [details, setDetails] = useState(false);
   const installed = report.installedVersion !== null;
@@ -597,57 +440,12 @@ export function EngineReportView({
             </ul>
           ) : null}
         </SettingsRow>
-        {installed ? (
-          <SettingsRow
-            title={gt`Current task`}
-            description={<span className="wrap-anywhere">{report.tasks.trim() || gt`None`}</span>}
-          />
-        ) : null}
       </SettingsSection>
-      {Object.keys(report.roles).length > 0 ? (
-        <SettingsSection
-          title={gt`Models by role`}
-          description={gt`Set by the edition, Cheap and the council.`}
-        >
-          {Object.entries(report.roles).map(([role, value]) => {
-            const rows = (Array.isArray(value) ? value : [value]) as readonly RoleRow[];
-            const models = [
-              ...new Set(
-                rows.map((row) =>
-                  [
-                    row.model === "root" ? gt`Same as the lead` : row.model,
-                    row.effort === "root" ? null : row.effort,
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                ),
-              ),
-            ];
-            const known = ROLES.find(([id]) => id === role);
-            const overridden = rows.find((row) => row.source?.endsWith("+override"))?.source;
-            return (
-              <SettingsRow
-                key={role}
-                title={known ? m(known[1]) : role}
-                description={
-                  overridden ? (
-                    <span data-source={overridden}>
-                      <T>Changed by this project's roles.override.json</T>
-                    </span>
-                  ) : undefined
-                }
-                control={
-                  <span className="text-sm text-muted-foreground sm:text-end">
-                    {models.map((model) => (
-                      <span key={model} className="block">
-                        {model}
-                      </span>
-                    ))}
-                  </span>
-                }
-              />
-            );
-          })}
+      {installed ? (
+        <SettingsSection title={gt`Who leads`}>
+          <SettingsRow title={gt`Lead`} description={gt`The thread's model`} />
+          <SettingsRow title={gt`Reviewer (fast)`} description={gt`Same as the lead`} />
+          <SettingsRow title={gt`Reviewer (full)`} description={gt`Same as the lead`} />
         </SettingsSection>
       ) : null}
     </>

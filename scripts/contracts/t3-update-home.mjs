@@ -11,6 +11,14 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 const [earlier, updated, source, out] = process.argv.slice(2).map((path) => NodePath.resolve(path));
+// Once the new app is installed here it is no longer the earlier one, and the way back would look broken.
+const code = (app) => NodeFS.readFileSync(NodePath.join(app, "resources/server.asar"));
+if (code(earlier).equals(code(updated))) {
+  console.log(
+    `NOT OK: ${earlier} holds the new app. Unpack the earlier installer and name its folder.`,
+  );
+  process.exit(1);
+}
 const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bridgecode-home-"));
 const data = NodePath.join(home, "userdata");
 const database = NodePath.join(data, "statev2.sqlite");
@@ -55,10 +63,11 @@ const freePort = () =>
 const LOADED = "V2 orchestration recovery completed";
 
 /**
- * Starts an app's own server on the home as its desktop does, stops it once it logs `line`, and says
- * how it went: "started", "exited" or "silent". Only an exit is a refusal.
+ * Starts the server as the desktop does and waits for recovery or the compaction marker.
+ * Returns "started", "exited" or "silent". Only an exit is a refusal.
  */
-async function open(app, name, line = LOADED) {
+async function open(app, name, marker) {
+  const port = await freePort();
   const exe = NodeFS.readdirSync(app).find((file) => /^(?!uninstall).*\.exe$/iu.test(file));
   const entry = NodePath.join(app, "resources/server.asar/apps/server/dist/bin.mjs");
   const env = {
@@ -78,7 +87,7 @@ async function open(app, name, line = LOADED) {
     JSON.stringify({
       mode: "desktop",
       noBrowser: true,
-      port: await freePort(),
+      port,
       t3Home: home,
       host: "127.0.0.1",
       desktopBootstrapToken: NodeCrypto.randomUUID(),
@@ -88,19 +97,25 @@ async function open(app, name, line = LOADED) {
   );
   let log = "";
   const ready = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve("silent"), 240_000);
+    const timer = setTimeout(() => end("silent"), 240_000);
+    const poll = marker
+      ? setInterval(() => {
+          if (NodeFS.existsSync(marker)) end("started");
+        }, 250)
+      : undefined;
     const end = (value) => {
       clearTimeout(timer);
+      clearInterval(poll);
       resolve(value);
     };
     for (const stream of [child.stdout, child.stderr])
       stream.on("data", (chunk) => {
         log += chunk;
-        if (log.includes(line)) end("started");
+        if (!marker && log.includes(LOADED)) end("started");
       });
     child.once("exit", () => end("exited"));
   });
-  if (child.exitCode === null) {
+  if (child.exitCode === null && child.signalCode === null) {
     child.kill();
     await new Promise((resolve) => child.once("exit", resolve));
   }
@@ -135,8 +150,8 @@ try {
   const before = contents(database);
   say(true, `earlier database: version ${before.version}, ${before.text}`);
   // The new app shortens its history a minute after it starts; what a user sees must survive that too.
-  const start = await open(updated, "updated", "Compacted orchestration history");
-  say(start === "started", `the new app on it: ${start}, history shortened`);
+  const start = await open(updated, "updated", NodePath.join(data, "compacted-at-v2"));
+  say(start === "started", `the new app on it: ${start}, waited for compaction`);
   const after = contents(database);
   say(after.version > before.version, `the new app brought it to version ${after.version}`);
   say(after.text === before.text, `after the update: ${after.text}`);

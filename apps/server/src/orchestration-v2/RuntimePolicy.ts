@@ -1,20 +1,15 @@
-import {
-  isRuntimeModeAbove,
-  managedRuntimeModeCeilingMessage,
-  ModelSelection,
-  OrchestrationV2AppThread,
-  ProjectId,
-  ProviderInstanceId,
-  RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { managedRuntimeModeCeilingMessage } from "@t3tools/contracts/managedPolicy";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { isRuntimeModeAbove, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import * as BridgecodeSpine from "../bridgecode/BridgecodeSpine.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -189,48 +184,38 @@ export const layerFromProjectStore: Layer.Layer<
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
         };
-        // A Bridgecode child runs under its role's sandbox, read from its call's journal. Its
-        // checkout is its whole workspace: other folders would widen what it may write.
-        const bridgecode = BridgecodeSpine.childRuntimePolicy({
-          threadId: input.thread.id,
-          cwd,
-          worktreePath: input.thread.worktreePath,
-          driver: instance?.driverKind,
-          runtimeMode: policy.runtimeMode,
-          interactionMode: input.thread.interactionMode,
-        });
-        if (input.includeWorkspace === false && bridgecode === null)
+        if (input.includeWorkspace === false)
           return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);
-        const workspace =
-          bridgecode !== null
-            ? undefined
-            : // The turn can still run in its own cwd, as a single-folder thread does.
-              yield* workspaceFolders
-                .forThread({
-                  projectId: input.thread.projectId,
-                  worktreePath: input.thread.worktreePath,
-                })
-                .pipe(
-                  Effect.catch((cause) =>
-                    Effect.logWarning(
-                      "Could not resolve the thread's tracked folders.",
-                      cause,
-                    ).pipe(Effect.as(undefined)),
-                  ),
-                );
+        // The turn can still run in its own cwd, as a single-folder thread does.
+        const readWorkspace = workspaceFolders
+          .forThread({
+            projectId: input.thread.projectId,
+            worktreePath: input.thread.worktreePath,
+          })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not resolve the thread's tracked folders.", cause).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
         // A GitHub token set on the provider instance itself names who that agent is.
-        const instanceSetsToken = yield* serverSettings.getSettings.pipe(
+        const readEnvironment = serverSettings.getSettings.pipe(
           Effect.map((settings) =>
             (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
               (variable) => variable.name === "GH_TOKEN" || variable.name === "GITHUB_TOKEN",
             ),
           ),
           Effect.orElseSucceed(() => false),
+          Effect.flatMap((instanceSetsToken) =>
+            instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
+          ),
         );
-        const environment = instanceSetsToken ? {} : yield* agentEnvironment.forCheckout(cwd);
+        const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
+          concurrency: 2,
+        });
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          ...bridgecode,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
         });

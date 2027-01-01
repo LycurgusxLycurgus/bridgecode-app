@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { installProject } from "./BridgecodeSpine.ts";
 
 // G17.C1: installing into a folder in no Git repository first gives it a local one (a .gitignore when
-// it has none, and its files as they were as the first commit), so the engine's init starts a task there.
+// it has none, and its files as they were as the first commit), so the engine can start a goal there.
 const temp = (prefix: string) =>
   NodeFS.realpathSync.native(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix)));
 const sh = (cwd: string, file: string, args: ReadonlyArray<string>) => {
@@ -71,13 +71,15 @@ const installAndInit = (root: string) =>
     const committed = git(root, "ls-tree", "-r", "--name-only", first[0]!).out;
     const init = sh(root, process.execPath, [
       NodePath.join(root, ".bridgecode", "engine", "engine.mjs"),
-      "init",
-      "KNOWN_SOLUTION",
+      "start",
       "probe",
-      "a first task",
+      "a first goal",
     ]);
     assert.strictEqual(init.code, 0, init.out);
-    assert.strictEqual(git(root, "rev-parse", "--abbrev-ref", "HEAD").out, "bc/probe");
+    assert.include(
+      NodeFS.readFileSync(NodePath.join(root, "agentic", "goals.md"), "utf8"),
+      "## Goal: probe",
+    );
     return {
       committed: committed ? committed.split("\n") : [],
       author: git(root, "log", "-1", "--format=%an <%ae>", first[0]!).out,
@@ -85,7 +87,7 @@ const installAndInit = (root: string) =>
   });
 
 it.effect(
-  "G17.C1 a folder with files and no Git identity: its files are the first commit, dependencies and secrets stay out, and init starts a task",
+  "G17.C1 a folder with files and no Git identity: its files are the first commit, dependencies and secrets stay out, and a goal can start",
   () =>
     withGitConfig(
       false,
@@ -106,7 +108,7 @@ it.effect(
     ),
 );
 
-it.effect("G17.C1 an empty folder gets an empty first commit, and init starts a task", () =>
+it.effect("G17.C1 an empty folder gets an empty first commit, and a goal can start", () =>
   withGitConfig(
     true,
     Effect.gen(function* () {

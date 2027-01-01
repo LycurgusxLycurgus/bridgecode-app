@@ -1,5 +1,5 @@
 // G26.C5: which T3 tests fail only in the app; a stopped run continues when repeated.
-//   node scripts/contracts/t3-update-tests.mjs <unmodified T3 checkout, installed> <results folder>
+//   node scripts/contracts/t3-update-tests.mjs <unmodified T3 checkout, installed> <results folder> [folder ...]
 // What fails here runs on T3 beside other runs too (TEST_LANES at a time); what T3 passes runs alone on both.
 // Six rounds before blaming the app: a test that fails half the time once failed three rounds only here.
 import * as NodeChildProcess from "node:child_process";
@@ -7,12 +7,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-const [plain, out] = process.argv.slice(2).map((path) => NodePath.resolve(path));
+const [checkout, results, ...requested] = process.argv.slice(2);
+const plain = NodePath.resolve(checkout);
+const out = NodePath.resolve(results);
 const ours = process.cwd();
 const LANES = Number(process.env.TEST_LANES ?? 4);
 const SERVER_PARTS = 8;
 const ROUNDS = 6;
-NodeFS.mkdirSync(out, { recursive: true });
 const read = (file) => JSON.parse(NodeFS.readFileSync(file, "utf8"));
 const saved = (name) => NodePath.join(out, `${name.replaceAll(/[^\w.-]+/gu, "-")}.json`);
 
@@ -90,6 +91,12 @@ const packages = NodeFS.readdirSync("packages").map((name) => `packages/${name}`
 const folders = ["apps/web", "apps/desktop", ...packages].filter((folder) =>
   tested(NodePath.join(folder, "src")),
 );
+const known = new Set(["apps/server", "apps/web", ...folders]);
+for (const folder of requested) {
+  if (!known.has(folder)) throw new Error(`Unknown test folder: ${folder}`);
+}
+const selected = (folder) => requested.length === 0 || requested.includes(folder);
+NodeFS.mkdirSync(out, { recursive: true });
 // Folders beside src that have tests, such as replays. The method in resources has its own test command.
 const beside = (folder) => {
   const found = NodeFS.readdirSync(folder, { withFileTypes: true })
@@ -99,27 +106,33 @@ const beside = (folder) => {
     .filter(({ name }) => tested(NodePath.join(folder, name)));
   return found.map(({ name }) => `${name}/`);
 };
-const parts = Array.from({ length: SERVER_PARTS }, (_, i) => `${i + 1}/${SERVER_PARTS}`);
+const parts = selected("apps/server")
+  ? Array.from({ length: SERVER_PARTS }, (_, i) => `${i + 1}/${SERVER_PARTS}`)
+  : [];
 const first = await pool(
   [
     ...parts.map((shard) => ({
       name: `all apps/server ${shard}`,
       run: () => vitest(ours, "apps/server", ["src", `--shard=${shard}`]),
     })),
-    ...folders.map((folder) => ({
+    ...folders.filter(selected).map((folder) => ({
       name: `all ${folder}`,
       run: () => vitest(ours, folder, ["src", "--maxWorkers=2"]),
     })),
     ...["apps/server", ...folders]
-      .filter((folder) => beside(folder).length > 0)
+      .filter((folder) => selected(folder) && beside(folder).length > 0)
       .map((folder) => ({
         name: `all ${folder} beside src`,
         run: () => vitest(ours, folder, [...beside(folder), "--maxWorkers=2"]),
       })),
-    {
-      name: "all apps/web in a browser",
-      run: () => vitest(ours, "apps/web", [".browser.test.", "--maxWorkers=2"]),
-    },
+    ...(selected("apps/web")
+      ? [
+          {
+            name: "all apps/web in a browser",
+            run: () => vitest(ours, "apps/web", [".browser.test.", "--maxWorkers=2"]),
+          },
+        ]
+      : []),
   ],
   LANES,
 );

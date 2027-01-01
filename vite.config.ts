@@ -4,6 +4,7 @@ import * as NodeURL from "node:url";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
+import { testWorkerLimit } from "./packages/shared/src/testing/workerLimit.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
@@ -58,6 +59,11 @@ const RESTRICTED_IMPORT_PATHS = [
     name: "@t3tools/client-runtime",
     message:
       "Import from an explicit @t3tools/client-runtime/* subpath. The package has no root export.",
+  },
+  {
+    name: "@t3tools/contracts",
+    message:
+      "Import from an explicit @t3tools/contracts/* subpath. The package has no root export: a barrel loads every schema.",
   },
   {
     name: "@pierre/diffs/react",
@@ -223,7 +229,7 @@ const EFFECT_RULES = {
   "effecttsgo/prefer-effect-number": "off",
   "effecttsgo/prefer-effect-record": "off",
   "effecttsgo/prefer-effect-string": "off",
-  "effecttsgo/prefer-namespace-import": "off",
+  "effecttsgo/prefer-namespace-import": "error",
   "effecttsgo/prefer-schema-over-json": "off",
   "effecttsgo/prefer-schema-tagged-error": "error",
   "effecttsgo/prefer-schema-type-property": "error",
@@ -334,6 +340,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...testWorkerLimit(),
     environment: "node",
     // Fixture subprocesses must not inherit the outer task runner’s cache policy.
     env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", T3_CACHED_TEST_INCLUDE: "" },
@@ -394,13 +401,11 @@ export default defineConfig({
       : {}),
   },
   staged: {
-    // In order, so lint reads the formatted file. CI lint failures cost a full round trip.
-    // Both tools ignore the reference copies in .repos, and an update changes thousands of them. The few
-    // scripts in native have no tsconfig, so they lint only with the whole repository (`vp check`).
-    "!(.repos|native)/**": [
-      "vp fmt --no-error-on-unmatched-pattern",
-      "node scripts/lint-staged.ts",
-    ],
+    // A function's command gets no paths, so it starts once. With paths, Windows limits make it start
+    // again for each 40 files, which took half an hour for an update. The script lists them itself.
+    // Both tools ignore the reference copies in .repos. The few scripts in native have no tsconfig, so
+    // they lint only with the whole repository (`vp check`).
+    "!(.repos|native)/**": () => "node scripts/staged-files.mjs",
   },
   fmt: {
     ignorePatterns: [
@@ -442,6 +447,14 @@ export default defineConfig({
         files: [".devcontainer/devcontainer.json"],
         options: {
           trailingComma: "none",
+        },
+      },
+      {
+        // Short messages on one line. Collapsing also undoes the indentation `gt generate` writes.
+        files: ["apps/*/src/i18n/translations/*.json"],
+        options: {
+          printWidth: 320,
+          objectWrap: "collapse",
         },
       },
     ],
@@ -786,6 +799,11 @@ export default defineConfig({
                   ],
                   message:
                     "A forge's client entry is UI-only; the server reads its `shared/definition`.",
+                },
+                {
+                  group: ["@t3tools/shared/*Copy"],
+                  message:
+                    "The server stays English without gt-i18n; import the non-Copy sibling from @t3tools/shared.",
                 },
               ],
             },

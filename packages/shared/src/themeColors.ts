@@ -1,11 +1,11 @@
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import { mSource, msg } from "gt-i18n";
 import type { M, Msg } from "gt-i18n";
 import "culori/css";
 import { converter, parse } from "culori/fn";
 
 import {
-  T3_CHAT_THEME,
+  BRIDGECODE_PIXEL_THEME,
   T3_CODE_DARK_THEME_COLORS,
   T3_CODE_LIGHT_THEME_COLORS,
   THEME_COLOR_ROLES,
@@ -332,7 +332,7 @@ function standardStatusColors(canvas: ThemeRgbColor): {
   const surfaceOf = (value: string) =>
     mixThemeRgbColors(canvas, parseThemeRgbColor(value, canvas), surfaceMix);
   const readableOn = (foreground: string, surface: ThemeRgbColor) =>
-    pipe(
+    Function.pipe(
       parseThemeRgbColor(foreground, canvas),
       themeRgbToOklch,
       (color) =>
@@ -548,7 +548,9 @@ function standardMutedThemeText(
 }
 
 export function getDefaultThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return appearance === "dark" ? T3_CHAT_THEME.variants!.dark! : T3_CHAT_THEME.colors;
+  return appearance === "dark"
+    ? BRIDGECODE_PIXEL_THEME.variants!.dark!
+    : BRIDGECODE_PIXEL_THEME.colors;
 }
 
 export function updateThemeColorFamily(

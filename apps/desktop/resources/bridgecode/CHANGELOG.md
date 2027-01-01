@@ -1,5 +1,157 @@
 # Changelog
 
+## 4.6.12
+
+### Close the conversation and pick up tomorrow
+
+You spend an evening with your agent and decide a lot. The next day you open a new conversation and explain it all again, or find that it undid something you had agreed.
+
+Now you say "continue". Your agent starts from what you asked for, what you settled and what is still pending. Every message you wrote is kept whole on your computer, so a limit you set last week still holds.
+
+**[Update to Bridgecode 4.6.12](https://github.com/LycurgusxLycurgus/bridgecode-cli/blob/v4.6.12/README.md#update-an-existing-installation)**
+
+### Correct it before it builds the wrong thing
+
+Before changing anything, your agent tells you in three short lines what the result depends on, what still holds from before and how it will see that it works. If it misunderstood you, you can say so before it costs you an afternoon.
+
+### Have someone else look before you do
+
+An agent that reviews its own work tends to like it. In larger work, a fresh agent now looks at each phase and tries to show what is wrong. The look is quick when your agent is sure and thorough when it is not. What fails is repaired and looked at again. You are asked only when they cannot settle it.
+
+### Explore an idea your way
+
+When you have an idea and no clear direction, choose who explores it. Your agent can do it alone and bring you the result, or go turn by turn with you until you say build.
+
+### Before you update
+
+- If you use cheapGPT or cLoop, stay on 4.6.9 for now. This version removes extensions, and they will return redesigned.
+- Finish any open task with the version you have. Your project memory stays where it is and still counts.
+- Update in place, then start a fresh session.
+
+### Changelog
+
+- One short way of working for small and large requests.
+- `agentic/goals.md` keeps your lasting limits, the open goal and what waits. Finished goals move to `agentic/done/`. Both are private to your computer.
+- One engineering specialist replaces five, for hard decisions about how to build.
+- After a change, your agent tries again only what the change could affect, and tells you what it carried over.
+- You can search everything you ever asked for in the project.
+- Goals close after four reviews, one for each phase. `review` prepares them.
+
+## 4.6.9
+
+### Get an answer the size of your problem
+
+You ask for a small change. Your agent gives you a plan for a much bigger project. Now you have to work out which parts you actually need.
+
+Your agent now asks of each part: what goes wrong without it? If the answer is nothing, it leaves the part out. What you need stays, and you get something you can use sooner.
+
+**[Update to Bridgecode 4.6.9](https://github.com/LycurgusxLycurgus/bridgecode-cli/blob/v4.6.9/README.md#update-an-existing-installation)**
+
+### Get an answer where Claude used to refuse
+
+You ask for help and Claude refuses to answer. There was nothing wrong with your request. The way Bridgecode asked Claude to think about your goal could cause the refusal.
+
+Now Claude thinks about what you really need and gets to work. You see what it understood in the result.
+
+### Before you update
+
+Update in place. Your rules, project memory and open tasks stay. For each open task, run `node .bridgecode/engine/engine.mjs migrate --task <slug>` once and continue where you left off. The way of working and the commands are the same as in 4.6.8.
+
+In your project's memory you may see the word `proposed`. It marks something your agent chose and you have not confirmed yet.
+
+### Are the answers better than the model's own?
+
+| Answers fitted to the problem vs. the same model alone | 4.6.8 | 4.6.9 |
+|---|---|---|
+| Preferred | 14 of 16 | **16 of 16** |
+| Clearly preferred | 9 of 16 | **11 of 16** |
+
+**Preferred every time, up from 14 of 16.**
+
+Two judges compared the answers without knowing which was which. We tested this one part of Bridgecode by itself, on two models, with one run for each answer.
+
+### Changelog
+
+- Your agent questions every rule, step and check that adds work.
+- Claude can work toward your goal without first writing an analysis of it.
+- Key points stand out, steps follow the order you need them in and important claims say what supports them.
+- Sales copy explains why someone would choose what you offer and flags missing facts.
+- Your agent writes and reviews prompts in one go and explains its choices. Ask to plan together if you prefer.
+- Pages can use existing photos when the license allows it and readers need to see the real thing.
+- Project notes separate your decisions from your agent's suggestions and open questions.
+- When two working principles conflict, your agent has clearer guidance on which to follow.
+
+## 4.6.8
+
+### Ask for something ambitious and see it working sooner
+
+You ask your agent for a page, a fix or a feature. It plans, tests, reviews and tests again, and you are still waiting to see the thing you asked for.
+
+Now it builds first. Your agent sets a goal you would be glad to receive, builds as much of it as it can in one go, and uses it the way you will. Then it corrects what it sees.
+
+**[Update to Bridgecode 4.6.8](https://github.com/LycurgusxLycurgus/bridgecode-cli/blob/v4.6.8/README.md#update-an-existing-installation)**
+
+### Start without a questionnaire
+
+Your agent now chooses the goals itself and shows them to you with the finished work. It stops to ask only when two readings of your request would lead to different products, or when a wrong choice would be serious or hard to undo.
+
+If you prefer to shape the goals together first, just say so.
+
+### Keep only the checks that earn their place
+
+A project can end up with more checks than product. Before handing over, your agent now makes the work lean. It removes the checks that don't protect what your goal depends on, and keeps the cheapest one that would notice a real failure.
+
+It also stops paying twice. If a slow run already showed something and nothing it depends on has changed, your agent needs a reason to repeat it.
+
+### Let your project remember why
+
+When a task teaches your project a rule, the rule now names the task it came from. Months later, your agent can look up what was tried, what happened and what you said, across every task in the project.
+
+### Before you update
+
+Update in place. Your rules, project memory and open tasks stay. For each open task, run `node .bridgecode/engine/engine.mjs migrate --task <slug>` once and continue where you left off.
+
+The final gate is gone. Where you used to see `GATE`, you will see `CONSOLIDATE` and `CONDENSE`: make it lean, then keep what was learned.
+
+### How much time does Bridgecode add now?
+
+We gave two models a real kind of problem: *"A customer says we charged them twice for order 1042. Find out what happened and make sure it cannot happen again."* Then we ran every fix against a fake payment account that answers late.
+
+| Time to a tested fix | No Bridgecode | Bridgecode 4.6.7 | Bridgecode 4.6.8 |
+|---|---|---|---|
+| Claude Sonnet 5.6 | 78 s | 93 s | **68 s** |
+| GPT-6.1 Terra | 91 s | 139 s | **100 s** |
+| Average | 85 s | 116 s | **84 s** |
+
+**28% less time than the previous version, and about the same as using no Bridgecode at all.**
+
+All six fixes found the cause and charged a new order only once, even with a late answer. What Bridgecode adds in that same time is a way of working made for projects that grow: it prefers making a failure impossible over testing for it, looks for what can be removed, and on larger tasks keeps the last version that worked and the reason behind each decision. We have not measured that part on a large project yet.
+
+It is also a much lighter Bridgecode:
+
+| Size | 4.6.7 | 4.6.8 | |
+|---|---|---|---|
+| Engine | 1,753 lines | 1,280 lines | **27% smaller** |
+| Main instructions your agent reads | 38,344 characters | 29,714 characters | **22% smaller** |
+| Bridgecode's own tests | 2,735 lines | 1,375 lines | **50% smaller** |
+
+Times are one run each, at medium effort. Repeating the request with 4.6.8 moved the time by up to 41 seconds, so read this as a direction. Longer work can still take more time than a model alone.
+
+### Changelog
+
+- New flow: define, build, make it lean, keep what was learned, hand it over. `GATE` and `REDEFINE` are gone.
+- The engine records what changed and what each run showed and cost. Your agent decides what to run.
+- Repeating a run of a minute or more that still holds now needs a reason.
+- The hand-over lists any promise that changed since the goals were first written.
+- Undoing work keeps a copy of what it removes, including edits you had before the task.
+- Your approval counts only as your whole reply. A "yes" inside a "no" no longer passes.
+- `recall` searches every task in the project, and rules name the task that taught them.
+- A map of Bridgecode reaches your agent when a session starts and after compaction.
+- When a task closes, the engine clears the temporary files it made.
+- Small changes use Bridgecode's principles and specialists without opening a task in the engine.
+- For pages, texts and images, your agent names the look it would give by habit and chooses one for your subject. A missing default style no longer stops the work.
+- A smaller engine, main instructions and test suite.
+
 ## 4.6.7
 
 ### Give a maintainer enough to fix the problem

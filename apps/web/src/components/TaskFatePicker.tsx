@@ -7,8 +7,8 @@ export type Fate = "now" | "later" | "not-needed";
 export type Fates = Record<string, Fate>;
 const FATES = [
   ["now", msg`Continue now in a new session`],
-  ["later", msg`Archive and add to Backlog`],
-  ["not-needed", msg`Delete task`],
+  ["later", msg`Keep it for later`],
+  ["not-needed", msg`Not needed: delete its unfinished code`],
 ] as const;
 export function TaskFatePicker({
   tasks,

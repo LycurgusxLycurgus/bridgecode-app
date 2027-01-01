@@ -1,5 +1,5 @@
-﻿import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
@@ -17,14 +17,25 @@ vi.mock("../../hooks/useStartTaskContinuations", () => ({
       fixture.continuations.push(args);
     },
 }));
+const adaptation = {
+  slug: "Adapt Bridgecode",
+  archivePath: "agentic/harness.md",
+  firstMessage: "Adapt the harness.",
+};
 vi.mock("@t3tools/client-runtime/state/runtime", async (original) => ({
   ...(await original()),
   runAtomCommand: async (
     _registry: unknown,
     _command: unknown,
-    target: { input: { fates?: unknown } },
+    target: { input: { fates?: unknown; edition?: string } },
   ) => {
     fixture.inputs.push(target.input);
+    if (target.input.edition === "custom") {
+      return {
+        _tag: "Success",
+        value: { state: "ready", notice: "Done", continuations: [adaptation] },
+      };
+    }
     return {
       _tag: "Success",
       value: target.input.fates
@@ -116,11 +127,8 @@ vi.mock("../../state/server", async (original) => ({
 import { render } from "../../../test/render";
 import { EngineSettings } from "./EngineSettings";
 const base = {
-  bundledVersion: "4.6.1-app.1",
-  extensions: [],
-  roles: {},
+  bundledVersion: "4.6.9-app.1",
   setup: null,
-  tasks: "",
   edition: null,
 };
 describe("Settings Engine project reports", () => {
@@ -171,24 +179,18 @@ describe("Settings Engine project reports", () => {
           ok: false,
           checks: [{ detail: "Use doctor from the installed exact package version" }],
         },
-        tasks: "demo: FOCUSED DEFINE (4.6.0)",
       },
-      expected: [
-        "4.6.0-app.1",
-        "Fusion",
-        "demo: FOCUSED DEFINE",
-        "Use doctor from the installed exact package version",
-      ],
+      expected: ["4.6.0-app.1", "Fusion", "Use doctor from the installed exact package version"],
     },
     {
-      name: "incompatible",
+      name: "newer",
       report: {
         ...base,
-        installedVersion: "4.6.1",
+        installedVersion: "4.6.12",
         edition: "codex",
         doctor: { ok: false, checks: [{ detail: "terminal installation" }] },
       },
-      expected: ["4.6.1", "Codex only", "terminal installation"],
+      expected: ["4.6.12", "Codex only", "terminal installation"],
     },
     {
       name: "uninstalled",
@@ -199,7 +201,7 @@ describe("Settings Engine project reports", () => {
       },
       expected: ["Not installed", "No Bridgecode installation here", "Install"],
     },
-  ])("shows the $name report and available actions", async ({ report, expected }) => {
+  ])("shows the $name report and available actions", async ({ name, report, expected }) => {
     fixture.report = AsyncResult.success(report);
     await using _screen = await render(<EngineSettings />);
     await expect.element(page.getByRole("heading", { name: "Setup" })).toBeVisible();
@@ -207,8 +209,10 @@ describe("Settings Engine project reports", () => {
     // One main action: install where nothing is, update where it is older. Repair needs an installation.
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const installed = report.installedVersion !== null;
-    await expect.element(button(installed ? "Update" : "Install")).toBeVisible();
-    await expect.element(button(installed ? "Install" : "Update")).not.toBeInTheDocument();
+    if (name === "older") await expect.element(button("Update")).toBeVisible();
+    else await expect.element(button("Update")).not.toBeInTheDocument();
+    if (installed) await expect.element(button("Install")).not.toBeInTheDocument();
+    else await expect.element(button("Install")).toBeVisible();
     if (installed) await expect.element(button("Repair")).toBeVisible();
     else await expect.element(button("Repair")).not.toBeInTheDocument();
   });
@@ -217,18 +221,40 @@ describe("Settings Engine project reports", () => {
       ...base,
       installedVersion: base.bundledVersion,
       edition: "fusion",
-      extensions: ["cheapgpt-cheap"],
       doctor: { ok: true, checks: [] },
     });
     await using _screen = await render(<EngineSettings />);
     const apply = page.getByRole("button", { name: "Apply", exact: true });
     await expect.element(page.getByRole("heading", { name: "Setup" })).toBeVisible();
     await expect.element(apply).not.toBeInTheDocument();
-    await userEvent.click(page.getByRole("combobox", { name: "Cheap" }));
-    await userEvent.click(page.getByRole("option", { name: /^Off/u }));
+    await userEvent.click(page.getByRole("combobox", { name: "Edition" }));
+    await userEvent.click(page.getByRole("option", { name: /^Custom/u }));
     await expect.element(apply).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.element(apply).not.toBeInTheDocument();
+  });
+  it("applies Custom and starts the adaptation conversation", async () => {
+    fixture.inputs = [];
+    fixture.continuations = [];
+    fixture.report = AsyncResult.success({
+      ...base,
+      installedVersion: base.bundledVersion,
+      edition: "fusion",
+      doctor: { ok: true, checks: [] },
+    });
+    await using _screen = await render(<EngineSettings />);
+    await userEvent.click(page.getByRole("combobox", { name: "Edition" }));
+    await userEvent.click(page.getByRole("option", { name: /^Custom/u }));
+    await userEvent.click(page.getByRole("button", { name: "Apply", exact: true }));
+    expect(fixture.inputs.at(-1)).toEqual({
+      projectRoot: "C:\\project",
+      edition: "custom",
+    });
+    expect(fixture.continuations.at(-1)).toEqual([
+      EnvironmentId.make("environment:engine"),
+      "C:\\project",
+      [adaptation],
+    ]);
   });
   it("lists every project and opens one", async () => {
     fixture.all = true;
@@ -237,12 +263,11 @@ describe("Settings Engine project reports", () => {
       ...base,
       installedVersion: "4.6.7-app.12",
       edition: "fusion",
-      extensions: ["cheapgpt-cheap"],
       doctor: {},
     });
     try {
       await using _screen = await render(<EngineSettings />);
-      await expect.element(page.getByText("4.6.7-app.12 · Fusion · cheapgpt-cheap")).toBeVisible();
+      await expect.element(page.getByText("4.6.7-app.12 · Fusion")).toBeVisible();
       await userEvent.click(page.getByRole("button", { name: "Open Project" }));
       expect(fixture.scopes).toEqual([{ project: "key" }]);
     } finally {
