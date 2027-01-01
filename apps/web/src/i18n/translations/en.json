@@ -9940,7 +9940,7 @@
   "3f22c4e291b92145": "Could not read this project's engine.",
   "7c363d163dd51200": "Engine in this project",
   "f587fa2e15ac3abb": "Could not read this project's engine",
-  "6472a7030e17a5c6": "Its agent confirmed that Bridgecode works. What it connected is in agentic/harness.md.",
+  "b40ef3181e968c18": "Its agent confirmed that Bridgecode works. What it connected, and what it cannot do there, is in agentic/harness.md.",
   "c72221e2a09b592b": "Not finished: its agent has not confirmed that Bridgecode works. Continue that conversation, or send the first message again.",
   "684552d8719c3a60": "Leave empty to use \"~/\" when the Add Project browser opens.",
   "45d2bd7dfbb9f73a": "Reset add project base directory to default",

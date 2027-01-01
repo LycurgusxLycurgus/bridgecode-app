@@ -10429,7 +10429,7 @@
   "3f22c4e291b92145": "No se pudo leer el motor de este proyecto.",
   "7c363d163dd51200": "Motor en este proyecto",
   "f587fa2e15ac3abb": "No se pudo leer el motor del proyecto",
-  "6472a7030e17a5c6": "Su agente confirmó que Bridgecode funciona. Lo que conectó está en agentic/harness.md.",
+  "b40ef3181e968c18": "Su agente confirmó que Bridgecode funciona. Lo que conectó, y lo que no puede hacer ahí, está en agentic/harness.md.",
   "c72221e2a09b592b": "Sin terminar: su agente no ha confirmado que Bridgecode funcione. Continúa esa conversación o vuelve a enviar el primer mensaje.",
   "684552d8719c3a60": "Déjalo vacío para usar \"~/\" cuando se abra el explorador de Añadir proyecto.",
   "45d2bd7dfbb9f73a": "Restablecer el directorio base para añadir proyectos al valor predeterminado",

@@ -10481,7 +10481,7 @@
   "3f22c4e291b92145": "Impossible de lire le moteur de ce projet.",
   "7c363d163dd51200": "Moteur de ce projet",
   "f587fa2e15ac3abb": "Impossible de lire le moteur du projet",
-  "6472a7030e17a5c6": "Son agent a confirmé que Bridgecode fonctionne. Ce qu’il a connecté se trouve dans agentic/harness.md.",
+  "b40ef3181e968c18": "Son agent a confirmé que Bridgecode fonctionne. Ce qu’il a connecté, et ce qu’il ne peut pas y faire, se trouve dans agentic/harness.md.",
   "c72221e2a09b592b": "Non terminé : son agent n’a pas confirmé que Bridgecode fonctionne. Continuez cette conversation ou envoyez à nouveau le premier message.",
   "684552d8719c3a60": "Laissez vide pour utiliser « ~/ » à l’ouverture du navigateur Ajouter un projet.",
   "45d2bd7dfbb9f73a": "Réinitialiser le répertoire de base pour l’ajout de projets à la valeur par défaut",

@@ -11093,7 +11093,7 @@
   "3f22c4e291b92145": "Nie udało się odczytać silnika tego projektu.",
   "7c363d163dd51200": "Silnik w tym projekcie",
   "f587fa2e15ac3abb": "Nie można odczytać silnika projektu",
-  "6472a7030e17a5c6": "Agent potwierdził, że Bridgecode działa. Informacje o tym, co połączył, znajdują się w agentic/harness.md.",
+  "b40ef3181e968c18": "Jego agent AI potwierdził, że Bridgecode działa. Informacje o tym, co tam połączył i czego nie może tam zrobić, znajdują się w agentic/harness.md.",
   "c72221e2a09b592b": "Nie ukończono: agent nie potwierdził, że Bridgecode działa. Kontynuuj tę rozmowę lub wyślij pierwszą wiadomość ponownie.",
   "684552d8719c3a60": "Zostaw puste, aby użyć \"~/\" przy otwarciu okna dodawania projektu.",
   "45d2bd7dfbb9f73a": "Zresetuj katalog bazowy dodawania projektów do domyślnego",

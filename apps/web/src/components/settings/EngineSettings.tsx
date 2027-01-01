@@ -227,7 +227,7 @@ function EngineProject({
             title={gt`Custom`}
             description={
               setup.harness === "finished"
-                ? gt`Its agent confirmed that Bridgecode works. What it connected is in agentic/harness.md.`
+                ? gt`Its agent confirmed that Bridgecode works. What it connected, and what it cannot do there, is in agentic/harness.md.`
                 : gt`Not finished: its agent has not confirmed that Bridgecode works. Continue that conversation, or send the first message again.`
             }
             control={

@@ -10676,7 +10676,7 @@
   "3f22c4e291b92145": "Die Engine dieses Projekts konnte nicht gelesen werden.",
   "7c363d163dd51200": "Engine in diesem Projekt",
   "f587fa2e15ac3abb": "Engine dieses Projekts nicht lesbar",
-  "6472a7030e17a5c6": "Der Agent hat bestätigt, dass Bridgecode funktioniert. Was er verbunden hat, steht in agentic/harness.md.",
+  "b40ef3181e968c18": "Der Agent hat bestätigt, dass Bridgecode funktioniert. Was er verbunden hat und was dort nicht geht, steht in agentic/harness.md.",
   "c72221e2a09b592b": "Nicht abgeschlossen: Der Agent hat nicht bestätigt, dass Bridgecode funktioniert. Setze diese Unterhaltung fort oder sende die erste Nachricht erneut.",
   "684552d8719c3a60": "Leer lassen, um „~/“ zu verwenden, wenn sich der Dialog „Projekt hinzufügen“ öffnet.",
   "45d2bd7dfbb9f73a": "Basisverzeichnis für neue Projekte auf Standard zurücksetzen",
