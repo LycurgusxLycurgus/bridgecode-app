@@ -153,6 +153,10 @@ export function ComposerEngineView(props: {
     customEdition || props.leadDriver === (choice.edition === "codex" ? "codex" : "claudeAgent");
   const unusable = report === null;
   const hasCustom = !customEdition && Object.keys(roles).length > 0;
+  // Without extensions or models of the user's, every reviewer is the lead's own model.
+  const allAsLead =
+    customEdition || (choice.cheap === "off" && choice.council === "off" && !hasCustom);
+  const whole = section === "engine" || section === "edition";
   const notice: { text: string; alert: boolean } | null = setup.held
     ? null
     : setup.message
@@ -325,7 +329,7 @@ export function ComposerEngineView(props: {
                     </div>
                   </div>
                 ) : null}
-                {section === "engine" || section === "edition"
+                {whole && allAsLead
                   ? [gt`Reviewer (fast)`, gt`Reviewer (full)`].map((label) => (
                       <div key={label} className="px-2 py-1">
                         <div className="text-muted-foreground text-xs">{label}</div>
@@ -334,7 +338,7 @@ export function ComposerEngineView(props: {
                         </div>
                       </div>
                     ))
-                  : rolesOf(section, choice).map((id) => {
+                  : (whole ? ROLES.map(([id]) => id) : rolesOf(section, choice)).map((id) => {
                       const custom = roles[id];
                       const rows = custom ? [custom] : recommendedFor(choice, id);
                       const missing = rows.some((row) => !roleRuns(providers, row));
