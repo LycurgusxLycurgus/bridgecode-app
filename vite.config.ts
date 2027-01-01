@@ -401,13 +401,11 @@ export default defineConfig({
       : {}),
   },
   staged: {
-    // In order, so lint reads the formatted file. CI lint failures cost a full round trip.
-    // Both tools ignore the reference copies in .repos, and an update changes thousands of them. The few
-    // scripts in native have no tsconfig, so they lint only with the whole repository (`vp check`).
-    "!(.repos|native)/**": [
-      "vp fmt --no-error-on-unmatched-pattern",
-      "node scripts/lint-staged.ts",
-    ],
+    // A function's command gets no paths, so it starts once. With paths, Windows limits make it start
+    // again for each 40 files, which took half an hour for an update. The script lists them itself.
+    // Both tools ignore the reference copies in .repos. The few scripts in native have no tsconfig, so
+    // they lint only with the whole repository (`vp check`).
+    "!(.repos|native)/**": () => "node scripts/staged-files.mjs",
   },
   fmt: {
     ignorePatterns: [

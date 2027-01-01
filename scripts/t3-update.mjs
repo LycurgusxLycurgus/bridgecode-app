@@ -185,14 +185,25 @@ export function renamedTree(ref, ours, oursNamed, oursKept) {
   const ourName = (path) =>
     itsNamed.has(path) &&
     (ours.has(path) ? !oursNamed.has(path) : SHIPPED.test(path) && !TEST.test(path));
-  const paths = [...all.keys()].filter((path) => ourName(path) || speaks(path));
+  const testHere = (path) => TEST.test(path) && ours.has(path);
+  const scheme = /\bt3code(?:-dev)?:/u;
+  const paths = [...all.keys()].filter((path) => ourName(path) || speaks(path) || testHere(path));
   const texts = readBlobs(paths.map((path) => all.get(path).id));
+  const candidates = paths.filter((path, i) => testHere(path) && scheme.test(texts[i]));
+  const ourTests = readBlobs(candidates.map((path) => ours.get(path).id));
+  // Tests that already use only our schemes should keep them through the merge.
+  const renamed = new Set(
+    candidates.filter(
+      (_, i) => !scheme.test(ourTests[i]) && /\bbridgecode(?:-dev)?:/u.test(ourTests[i]),
+    ),
+  );
   const changes = new Map();
   paths.forEach((path, i) => {
     const keep = (line) => !ours.has(path) && !speaks(path) && oursKept.get("").has(line.trim());
     const lines = () => texts[i].split("\n").map((line) => (keep(line) ? line : rename(line)));
     let text = ourName(path) ? lines().join("\n") : texts[i];
     if (speaks(path)) text = text.replace(SHORT, "Bridgecode");
+    if (renamed.has(path)) text = text.replace(/\bt3code(?=(?:-dev)?:)/gu, "bridgecode");
     if (text !== texts[i]) changes.set(path, text);
   });
   // The version is set after the merge, so it is the same on every side of it.

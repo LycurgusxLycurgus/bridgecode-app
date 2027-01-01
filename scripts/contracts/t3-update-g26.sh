@@ -4,8 +4,10 @@
 #   T3_UPDATE_APP      the new app's folder: the installer's own files, built when missing.
 #                      After a change to the app's source, delete it, so the next run tests that change.
 #   BUILD_VERSION      the name of the build, needed when it is built
-#   T3_UPDATE_EARLIER  the earlier app's folder
+#   T3_UPDATE_EARLIER  the earlier app's folder: the installed one, unless the new app is installed already
 #   T3_UPDATE_DATABASE a database the earlier app wrote; it is only read
+#   BRIDGE_EVAL        Bridge-eval's core folder; set it only when the engine changed, to run its application too
+# Types are not checked again: the whole-repo `vp check` of the guide's step 4 is clean by now.
 # C1, C2 and C4 are asserted. C3 is read in home.txt, C5 in tests.txt and C6 in hosts.txt.
 cd "$(dirname "$0")/../.." || exit 1
 root=$PWD
@@ -42,17 +44,6 @@ ours() {
     [ "$(git rev-parse -q --verify "$pin:$file")" = "$(git hash-object "$file")" ] || echo "ours: $file"
   done
 }
-# An error in a file identical to T3's is T3's.
-types() {
-  local log
-  log=$(mktemp)
-  (cd "apps/$1" && npx effect-tsgo tsrs --noEmit) > "$log" 2>&1 && return 0
-  cat "$log"
-  # A checker that was stopped fails without naming an error.
-  grep -q 'error TS' "$log" || return 1
-  grep 'error TS' "$log" | sed "s#^#apps/$1/#; s#(.*##" | sort -u |
-    while read -r file; do realpath --relative-to=. "$file"; done | ours | { ! grep .; }
-}
 # A failing test in a file identical to T3's is T3's, and C5 compares those with unmodified T3.
 tests() { # app, folders...
   local app=$1 log
@@ -64,14 +55,19 @@ tests() { # app, folders...
     sed "s#^#apps/$app/#" | ours | { ! grep .; }
 }
 web() { tests web --project unit src/components/settings src/components/BridgecodeSetup.logic.test.ts src/components/sidebar; }
-server() { tests server src/bridgecode src/mcp; }
+# The server runs its test files one at a time, so four groups run side by side.
+server() {
+  local i pids=() bad=0
+  for i in 1 2 3 4; do
+    tests server src/bridgecode src/mcp --shard="$i/4" &
+    pids+=($!)
+  done
+  for i in "${pids[@]}"; do wait "$i" || bad=1; done
+  return "$bad"
+}
 
 part versions versions
 part check node scripts/t3-update.mjs check "$before"
-# One at a time: together, the type checkers and test runs can use up a 14 GB computer.
-part types-server types server
-part types-web types web
-part types-desktop types desktop
 part server server
 part web web
 part copy bash scripts/contracts/t3-update-copy.sh
@@ -86,7 +82,7 @@ passed() { # criterion, parts...
   echo "$verdict $id"
   [ "$verdict" = PASS ] || r=1
 }
-passed G26.C1 versions check types-server types-web types-desktop server web
+passed G26.C1 versions check server web
 passed G26.C2 copy
 
 build() {
@@ -125,12 +121,16 @@ wait "$a" || live=1
 wait "$b" || live=1
 ended "Claude and Codex tasks"
 # The Bridge-eval application, alone, because a busy computer can freeze the app.
-trial=$out/trial-$build
-[ -s "$trial/AUDIT.md" ] || {
-  aside "$trial"
-  bash scripts/contracts/t3-update-application.sh "$app" "$trial" > "$out/application.log" 2>&1
-}
-ended "Bridge-eval application"
-[ -s "$trial/AUDIT.md" ] && grep -q '"failed": false' "$trial/verdict.json" || live=1
+if [ -n "${BRIDGE_EVAL:-}" ]; then
+  trial=$out/trial-$build
+  [ -s "$trial/AUDIT.md" ] || {
+    aside "$trial"
+    bash scripts/contracts/t3-update-application.sh "$app" "$trial" > "$out/application.log" 2>&1
+  }
+  ended "Bridge-eval application"
+  [ -s "$trial/AUDIT.md" ] && grep -q '"failed": false' "$trial/verdict.json" || live=1
+else
+  echo "Skipped Bridge-eval application (BRIDGE_EVAL is unset or empty)"
+fi
 if [ "$live" = 0 ]; then echo "PASS G26.C4"; else echo "FAIL G26.C4"; r=1; fi
 exit "$r"

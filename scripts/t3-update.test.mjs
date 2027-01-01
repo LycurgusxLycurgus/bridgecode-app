@@ -70,6 +70,7 @@ before(() => {
       // Both sides change these too, though ours looks like only layout or only a name.
       [web("space.ts")]: lines('join("");'),
       [web("scheme.ts")]: lines('open("t3code://app");'),
+      [web("scheme.test.ts")]: lines('open("t3code://app");', 'expect("t3code-dev:");', "ready();"),
       [web("command.ts")]: lines('run("t3code");'),
       "docs/apps.md": lines(...code, "| App     |", "| ------- |", "| hello   |", "| T3 Code |"),
       "docs/fence.md": lines("```", "| hello  |", "```"),
@@ -105,6 +106,11 @@ before(() => {
       [web("both.ts")]: lines(...context, "limit = 2", ...context),
       [web("space.ts")]: lines('join(";");'),
       [web("scheme.ts")]: lines('open("t3code://app/home");'),
+      [web("scheme.test.ts")]: lines(
+        'open("t3code://app/home");',
+        'expect("t3code-dev:");',
+        "loaded();",
+      ),
       [web("command.ts")]: lines('run("t3");'),
       "docs/apps.md": lines(...code, "| App     |", "| ------- |", "| updated |", "| T3 Code |"),
       "docs/fence.md": lines("```", "| updated |", "```"),
@@ -139,6 +145,11 @@ before(() => {
       [web("both.ts")]: lines(...context, "limit = 9", ...context),
       [web("space.ts")]: lines('join(" ");'),
       [web("scheme.ts")]: lines('open("bridgecode://app");'),
+      [web("scheme.test.ts")]: lines(
+        'open("bridgecode://app");',
+        'expect("bridgecode-dev:");',
+        "ready();",
+      ),
       [web("command.ts")]: lines('run("bridgecode");'),
       "docs/apps.md": lines(
         ...code,
@@ -225,6 +236,10 @@ test("an update, from the merge to a clean check", async (t) => {
       lines(...code, "| App     |", "| ------- |", "| updated |", "| Bridgecode |"),
     );
     NodeAssert.equal(read("docs/page.html"), lines("  <p>updated</p>"));
+    NodeAssert.equal(
+      read(web("scheme.test.ts")),
+      lines('open("bridgecode://app/home");', 'expect("bridgecode-dev:");', "loaded();"),
+    );
     const marked = git("grep", "-l", "^<<<<<<< ");
     const judged = ["command.ts", "scheme.ts", "space.ts"]
       .map(web)
