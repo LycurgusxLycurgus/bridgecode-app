@@ -258,6 +258,13 @@ export function useEngineSetup(
     /** With Custom applied and nothing else being prepared: where its adaptation stands. */
     harness: changed || settling || state.removing ? null : (report?.harness ?? null),
     reason,
+    /** Custom has no Claude or Codex lead for these to serve, so choosing it ends them. */
+    customEnds:
+      changed &&
+      choice.edition === "custom" &&
+      (current.cheap !== "off" || current.council !== "off" || Object.keys(currentRoles).length > 0)
+        ? gt`Cheap, the council and your own models by role are turned off.`
+        : null,
     busy,
     /** The user's own models are about to replace recommended ones. */
     customizing: changed && !sameRoles(roles, currentRoles) && Object.keys(roles).length > 0,

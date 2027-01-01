@@ -162,10 +162,10 @@ export function ComposerEngineView(props: {
           ? {
               text: [
                 gt`A new conversation will open and send ${{ model: props.leadModel }} a first message: make Bridgecode work in its app. To use another model, choose it first.`,
-                ...(setup.current.cheap !== "off" || setup.current.council !== "off"
-                  ? [gt`Cheap and the council are turned off.`]
-                  : []),
-              ].join(" "),
+                setup.customEnds,
+              ]
+                .filter(Boolean)
+                .join(" "),
               alert: false,
             }
           : setup.harness === "unfinished"

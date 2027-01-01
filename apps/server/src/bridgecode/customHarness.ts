@@ -36,6 +36,6 @@ Bridgecode is already installed here. Its instructions are in ${instructions} an
 
 4. Try it for real: start a new conversation of this harness in this project, if it can be done from the terminal (close its input and set a time limit, so it cannot wait forever), and see that it knows Bridgecode without being told and that each connected part runs. Repair what fails. What you could not see working, say so.
 
-5. Complete ${HARNESS_NOTE}, keeping what it says of other harnesses: this harness and its version, each part with the file that connects it, how to check it, and what it cannot do. A later agent will use it to repair, update or remove this. Its first line stays "${UNFINISHED}" until you have seen the instructions reach a new conversation; then replace that line with "Status: working". The app reads it.
+5. Complete ${HARNESS_NOTE}, keeping what it says of other harnesses: this harness and its version, each part with the file that connects it, how to check it, and what it cannot do. A later agent will use it to repair, update or remove this. Its first line stays "${UNFINISHED}" until you have seen the instructions reach a new conversation and a fresh agent start and answer, or have written here how that step is done without one; then replace that line with "Status: working". The app reads it.
 
 Then tell me in a few plain words what works now, what does not, and what I have to do, such as opening a new conversation.`;

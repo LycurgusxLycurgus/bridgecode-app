@@ -256,7 +256,12 @@ function EngineProject({
                 ? gt`Adds Bridgecode to this project with the choices above.`
                 : action === "change"
                   ? choice.edition === "custom"
-                    ? gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
+                    ? [
+                        gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`,
+                        setup.customEnds,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")
                     : gt`Applying installs it again here with the choices above.`
                   : action === "update"
                     ? gt`The app brings ${{ version: report.bundledVersion }}.`
