@@ -1,4 +1,5 @@
 ﻿import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -24,6 +25,7 @@ export function useStartTaskContinuations() {
     environmentId: EnvironmentId,
     projectRoot: string,
     continuations: readonly { readonly firstMessage: string; readonly slug: string }[],
+    modelSelection?: ModelSelection,
   ) => {
     if (!continuations.length) return;
     const project = readProjects().find(
@@ -35,6 +37,7 @@ export function useStartTaskContinuations() {
     const providers = config?.providers ?? [];
     const projectSettings = resolveProjectSettings(settings, project.id, project).settings;
     const selection =
+      modelSelection ??
       resolveNewThreadModelSelection({
         defaultSelection:
           projectSettings.defaultModelSelection ??
@@ -44,7 +47,8 @@ export function useStartTaskContinuations() {
         settings,
         projectId: project.id,
         now: Date.now(),
-      }).selection ?? NO_PROVIDER_MODEL_SELECTION;
+      }).selection ??
+      NO_PROVIDER_MODEL_SELECTION;
     let first: ReturnType<typeof newThreadId> | null = null;
     for (const continuation of continuations) {
       const threadId = newThreadId();

@@ -26,6 +26,7 @@ const sameModel = (a: string, b: string) => plainModel(a) === plainModel(b);
 
 /** What the setup itself gives a role, one entry per seat. Empty: the lead's own model. */
 export function recommendedFor(choice: Choice, role: RoleId): readonly RoleModel[] {
+  if (choice.edition === "custom") return [];
   for (const profile of [choice.council, choice.cheap]) {
     if (profile === "off") continue;
     const rows = profiles[profile].editions[choice.edition].rows.filter((row) => row.role === role);
@@ -34,10 +35,8 @@ export function recommendedFor(choice: Choice, role: RoleId): readonly RoleModel
   return [];
 }
 
-/** The roles a part of the setup decides: all of them for the edition. */
-export function rolesOf(part: "edition" | "cheap" | "council", choice: Choice): readonly RoleId[] {
+export function rolesOf(part: "cheap" | "council", choice: Choice): readonly RoleId[] {
   const ids = ROLES.map(([id]) => id);
-  if (part === "edition") return ids;
   if (part === "council") return ids.filter((id) => !id.startsWith("builder"));
   return ids.filter(
     (id) => id.startsWith("builder") || (choice.council === "off" && id !== "explorer"),
@@ -120,6 +119,7 @@ export function customRoles(reported: Readonly<Record<string, unknown>>): RoleMo
  * from the recommended one, and no role keeps a model the new edition cannot use.
  */
 export function rolesAfterChange(before: Choice, after: Choice, roles: RoleModels): RoleModels {
+  if (after.edition === "custom") return {};
   return Object.fromEntries(
     Object.entries(roles).filter(([role, { model }]) => {
       const codex = model.startsWith("gpt-");

@@ -31,19 +31,20 @@ const PART_TITLES = {
   council: msg`Council (cLoop)`,
 } as const;
 const PART_DESCRIPTIONS = {
-  edition: msg`Who leads the work and which models can take the other roles.`,
   cheap: msg`Gives the building to models that cost less.`,
   council: msg`Asks for a second opinion on plans and reviews.`,
 } as const;
 
 const editionLabel = (m: ReturnType<typeof useMessages>, edition: string | null) =>
-  edition === "claude"
-    ? m(msg`Claude only`)
-    : edition === "codex"
-      ? m(msg`Codex only`)
-      : edition === "fusion" || edition === "exp"
-        ? m(msg`Fusion`)
-        : (edition ?? "?");
+  edition === "custom"
+    ? m(msg`Custom`)
+    : edition === "claude"
+      ? m(msg`Claude only`)
+      : edition === "codex"
+        ? m(msg`Codex only`)
+        : edition === "fusion" || edition === "exp"
+          ? m(msg`Fusion`)
+          : (edition ?? "?");
 /** "4.6.7-app.12 · Fusion · cheapgpt-cheap": what a folder runs now, in one line. */
 function useInstalledSummary() {
   const m = useMessages();
@@ -215,6 +216,26 @@ function EngineProject({
             onChange={(value) => setup.setPart(part, value)}
           />
         ))}
+        {setup.harness !== null ? (
+          <SettingsRow
+            title={gt`Custom`}
+            description={
+              setup.harness === "finished"
+                ? gt`Its agent confirmed that Bridgecode works. What it connected is in agentic/harness.md.`
+                : gt`Not finished: its agent has not confirmed that Bridgecode works. Continue that conversation, or send the first message again.`
+            }
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setup.run("change")}
+              >
+                <T>Send first message again</T>
+              </Button>
+            }
+          />
+        ) : null}
         {action !== null || pending !== null || message !== "" ? (
           <SettingsRow
             title={
@@ -234,7 +255,9 @@ function EngineProject({
               action === "install"
                 ? gt`Adds Bridgecode to this project with the choices above.`
                 : action === "change"
-                  ? gt`Applying installs it again here with the choices above.`
+                  ? choice.edition === "custom"
+                    ? gt`Applying opens a new conversation with this project's default model and sends its first message, which asks it to make Bridgecode work in its own app.`
+                    : gt`Applying installs it again here with the choices above.`
                   : action === "update"
                     ? gt`The app brings ${{ version: report.bundledVersion }}.`
                     : undefined
@@ -296,9 +319,9 @@ function ChoiceRow({
     <SettingsRow
       title={m(PART_TITLES[part])}
       description={
-        part !== "edition" && choice[part] !== "off"
-          ? selected?.description
-          : m(PART_DESCRIPTIONS[part])
+        part !== "edition" && choice[part] === "off"
+          ? m(PART_DESCRIPTIONS[part])
+          : selected?.description
       }
       control={
         <Select
@@ -351,6 +374,14 @@ export function EngineReportView({
   const summary = useInstalledSummary();
   const [details, setDetails] = useState(false);
   const installed = report.installedVersion !== null;
+  const simpleRoles =
+    installed &&
+    report.extensions.length === 0 &&
+    !Object.values(report.roles).some((value) =>
+      ((Array.isArray(value) ? value : [value]) as readonly RoleRow[]).some((row) =>
+        row.source?.endsWith("+override"),
+      ),
+    );
   const doctor = (report.doctor ?? {}) as Doctor;
   const problems =
     doctor.ok === true
@@ -432,7 +463,13 @@ export function EngineReportView({
           />
         ) : null}
       </SettingsSection>
-      {Object.keys(report.roles).length > 0 ? (
+      {simpleRoles ? (
+        <SettingsSection title={gt`Models by role`}>
+          <SettingsRow title={gt`Lead`} description={gt`The thread's model`} />
+          <SettingsRow title={gt`Reviewer (fast)`} description={gt`Same as the lead`} />
+          <SettingsRow title={gt`Reviewer (full)`} description={gt`Same as the lead`} />
+        </SettingsSection>
+      ) : Object.keys(report.roles).length > 0 ? (
         <SettingsSection
           title={gt`Models by role`}
           description={gt`Set by the edition, Cheap and the council. Change one from Engine, in the model menu.`}

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react";
@@ -46,12 +47,15 @@ export type EngineReport = {
   readonly roles: Record<string, unknown>;
   readonly doctor: unknown;
   readonly tasks: string;
+  /** With Custom: whether its agent finished adapting Bridgecode. */
+  readonly harness?: "unfinished" | "finished" | null | undefined;
 };
 export type EngineAction = "install" | "repair" | "update" | "change" | "remove";
 
 /** The installed setup, as the choices that produce it. */
 export function installedChoice({ installedVersion, edition, extensions }: EngineReport): Choice {
   if (installedVersion === null) return defaultChoice;
+  if (edition === "custom") return withChoice(defaultChoice, "edition", edition);
   return {
     edition: edition === "claude" || edition === "codex" ? edition : "fusion",
     cheap: extensions.includes("cheapgpt-cheap-100")
@@ -116,7 +120,11 @@ const clean = (key: string): SetupState => ({
  * One project's engine: what it runs, the changes being prepared, and the operations that apply
  * them. Settings > Engine and the model menu's engine view are two faces of it.
  */
-export function useEngineSetup(environmentId: EnvironmentId | null, projectRoot: string | null) {
+export function useEngineSetup(
+  environmentId: EnvironmentId | null,
+  projectRoot: string | null,
+  leadSelection?: ModelSelection,
+) {
   const gt = useGT();
   const m = useMessages();
   const { report, loading, refresh } = useEngineReport(environmentId, projectRoot);
@@ -132,11 +140,12 @@ export function useEngineSetup(environmentId: EnvironmentId | null, projectRoot:
     setStored((previous) => ({ ...(previous.key === key ? previous : clean(key)), ...patch }));
 
   const current = report === null ? defaultChoice : installedChoice(report);
-  const currentRoles = report === null ? {} : customRoles(report.roles);
+  const currentRoles =
+    report === null || current.edition === "custom" ? {} : customRoles(report.roles);
   const settling = state.applied !== null && state.applied === report;
   const draft = state.applied !== null && !settling ? null : state.draft;
   const choice = draft?.choice ?? current;
-  const roles = draft?.roles ?? currentRoles;
+  const roles: RoleModels = choice.edition === "custom" ? {} : (draft?.roles ?? currentRoles);
   const installed = report !== null && report.installedVersion !== null;
   const changed =
     !settling &&
@@ -223,7 +232,10 @@ export function useEngineSetup(environmentId: EnvironmentId | null, projectRoot:
     });
     refresh();
     try {
-      await startContinuations(environmentId, projectRoot, value.continuations ?? []);
+      const continuations = value.continuations ?? [];
+      if (choice.edition === "custom" && leadSelection && (next === "install" || next === "change"))
+        await startContinuations(environmentId, projectRoot, continuations, leadSelection);
+      else await startContinuations(environmentId, projectRoot, continuations);
     } catch {
       update({ message: gt`The change finished, but a new session could not be started.` });
     }
@@ -243,6 +255,8 @@ export function useEngineSetup(environmentId: EnvironmentId | null, projectRoot:
     outdated,
     changed,
     action,
+    /** With Custom applied and nothing else being prepared: where its adaptation stands. */
+    harness: changed || settling || state.removing ? null : (report?.harness ?? null),
     reason,
     busy,
     /** The user's own models are about to replace recommended ones. */

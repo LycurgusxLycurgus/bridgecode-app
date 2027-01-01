@@ -147,7 +147,9 @@ export function ComposerEngineView(props: {
     setSection(next);
     setRole(null);
   };
-  const leads = props.leadDriver === (choice.edition === "codex" ? "codex" : "claudeAgent");
+  const customEdition = choice.edition === "custom";
+  const leads =
+    customEdition || props.leadDriver === (choice.edition === "codex" ? "codex" : "claudeAgent");
   const unusable = report === null;
   const hasCustom = Object.keys(roles).length > 0;
   const notice: { text: string; alert: boolean } | null = setup.held
@@ -156,20 +158,35 @@ export function ComposerEngineView(props: {
       ? { text: setup.message, alert: setup.failed }
       : setup.reason
         ? { text: setup.reason, alert: true }
-        : setup.customizing
+        : customEdition && (setup.action === "change" || setup.action === "install")
           ? {
-              text: gt`These are not our recommended models. Bridgecode works with them, but it was tuned for the recommended ones.`,
+              text: [
+                gt`A new conversation will open and send ${{ model: props.leadModel }} a first message: make Bridgecode work in its app. To use another model, choose it first.`,
+                ...(setup.current.cheap !== "off" || setup.current.council !== "off"
+                  ? [gt`Cheap and the council are turned off.`]
+                  : []),
+              ].join(" "),
               alert: false,
             }
-          : !leads
+          : setup.harness === "unfinished"
             ? {
-                text:
-                  choice.edition === "codex"
-                    ? gt`This edition is led by Codex. Choose a Codex model for this thread to use it.`
-                    : gt`This edition is led by Claude. Choose a Claude model for this thread to use it.`,
+                text: gt`Not finished: its agent has not confirmed that Bridgecode works. Continue that conversation, or send the first message again.`,
                 alert: true,
               }
-            : null;
+            : setup.customizing
+              ? {
+                  text: gt`These are not our recommended models. Bridgecode works with them, but it was tuned for the recommended ones.`,
+                  alert: false,
+                }
+              : !leads
+                ? {
+                    text:
+                      choice.edition === "codex"
+                        ? gt`This edition is led by Codex. Choose a Codex model for this thread to use it.`
+                        : gt`This edition is led by Claude. Choose a Claude model for this thread to use it.`,
+                    alert: true,
+                  }
+                : null;
 
   return (
     <div className="flex max-h-(--available-height) w-screen max-w-138 flex-col">
@@ -187,7 +204,7 @@ export function ComposerEngineView(props: {
               key={id}
               type="button"
               aria-pressed={section === id}
-              disabled={unusable}
+              disabled={unusable || (customEdition && (id === "cheap" || id === "council"))}
               className={cn(
                 ROW,
                 "relative flex-col gap-0 rounded-md py-1.5 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:shrink",
@@ -256,9 +273,7 @@ export function ComposerEngineView(props: {
                     label={option.label}
                     // A profile that misses a model still opens: its roles can take another one.
                     description={
-                      option.unavailable !== null && section === "edition"
-                        ? option.unavailable
-                        : option.description
+                      section === "edition" ? (option.unavailable ?? undefined) : option.description
                     }
                     selected={choice[section] === option.value}
                     disabled={setup.busy || (section === "edition" && option.unavailable !== null)}
@@ -272,7 +287,7 @@ export function ComposerEngineView(props: {
             <div
               role={notice.alert ? "alert" : "status"}
               className={cn(
-                "max-h-24 shrink-0 overflow-y-auto border-t border-border/70 px-3 py-2 text-xs leading-snug wrap-anywhere",
+                "max-h-28 shrink-0 overflow-y-auto border-t border-border/70 px-3 py-2 text-xs leading-snug wrap-anywhere",
                 notice.alert ? "text-warning-foreground" : "text-muted-foreground",
               )}
             >
@@ -314,55 +329,64 @@ export function ComposerEngineView(props: {
                     </div>
                   </div>
                 ) : null}
-                {rolesOf(section === "engine" ? "edition" : section, choice).map((id) => {
-                  const custom = roles[id];
-                  const rows = custom ? [custom] : recommendedFor(choice, id);
-                  const missing = rows.some((row) => !roleRuns(providers, row));
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={setup.busy}
-                      data-engine-role={id}
-                      className={cn(ROW, "items-center py-1")}
-                      onClick={() => setRole(id)}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex gap-1 text-muted-foreground text-xs">
-                          <span className="truncate">
-                            {m(ROLES.find(([known]) => known === id)![1])}
-                          </span>
-                          {custom ? (
-                            <span className="shrink-0 text-foreground">
-                              <T context="a role whose model the user chose">· yours</T>
+                {section === "engine" || section === "edition"
+                  ? [gt`Reviewer (fast)`, gt`Reviewer (full)`].map((label) => (
+                      <div key={label} className="px-2 py-1">
+                        <div className="text-muted-foreground text-xs">{label}</div>
+                        <div className="text-sm">
+                          <T>Same as the lead</T>
+                        </div>
+                      </div>
+                    ))
+                  : rolesOf(section, choice).map((id) => {
+                      const custom = roles[id];
+                      const rows = custom ? [custom] : recommendedFor(choice, id);
+                      const missing = rows.some((row) => !roleRuns(providers, row));
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={setup.busy}
+                          data-engine-role={id}
+                          className={cn(ROW, "items-center py-1")}
+                          onClick={() => setRole(id)}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="flex gap-1 text-muted-foreground text-xs">
+                              <span className="truncate">
+                                {m(ROLES.find(([known]) => known === id)![1])}
+                              </span>
+                              {custom ? (
+                                <span className="shrink-0 text-foreground">
+                                  <T context="a role whose model the user chose">· yours</T>
+                                </span>
+                              ) : null}
                             </span>
-                          ) : null}
-                        </span>
-                        {rows.length === 0 ? (
-                          <span className="block truncate">
-                            <T>Same as the lead</T>
+                            {rows.length === 0 ? (
+                              <span className="block truncate">
+                                <T>Same as the lead</T>
+                              </span>
+                            ) : (
+                              rows.map((row) => (
+                                <span
+                                  key={describe(row)}
+                                  className={cn(
+                                    "block text-balance",
+                                    missing && "text-warning-foreground",
+                                  )}
+                                >
+                                  {describe(row)}
+                                </span>
+                              ))
+                            )}
                           </span>
-                        ) : (
-                          rows.map((row) => (
-                            <span
-                              key={describe(row)}
-                              className={cn(
-                                "block text-balance",
-                                missing && "text-warning-foreground",
-                              )}
-                            >
-                              {describe(row)}
-                            </span>
-                          ))
-                        )}
-                      </span>
-                      <ChevronRightIcon
-                        aria-hidden="true"
-                        className="-me-1 size-3.5 shrink-0 text-muted-foreground"
-                      />
-                    </button>
-                  );
-                })}
+                          <ChevronRightIcon
+                            aria-hidden="true"
+                            className="-me-1 size-3.5 shrink-0 text-muted-foreground"
+                          />
+                        </button>
+                      );
+                    })}
               </div>
             </>
           )}
@@ -384,33 +408,52 @@ export function ComposerEngineView(props: {
               <Spinner className="size-3.5" />
               <T>Working…</T>
             </span>
-          ) : setup.action !== null ? (
+          ) : (
             <>
-              {setup.action === "change" ||
-              setup.action === "remove" ||
-              (setup.action === "install" && setup.changed) ? (
-                <Button size="xs" variant="outline" disabled={setup.busy} onClick={setup.discard}>
-                  {setup.action === "remove" ? <T>Keep it</T> : <T>Discard</T>}
+              {setup.harness !== null ? (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={setup.busy}
+                  onClick={() => setup.run("change")}
+                >
+                  <T>Send first message again</T>
                 </Button>
               ) : null}
-              <Button
-                size="xs"
-                variant={setup.action === "remove" ? "destructive" : "default"}
-                disabled={setup.busy || setup.reason !== null}
-                onClick={() => setup.run(setup.action!)}
-              >
-                {setup.action === "install" ? (
-                  <T>Install</T>
-                ) : setup.action === "remove" ? (
-                  <T>Remove</T>
-                ) : setup.action === "update" ? (
-                  <T>Update</T>
-                ) : (
-                  <T>Apply</T>
-                )}
-              </Button>
+              {setup.action !== null ? (
+                <>
+                  {setup.action === "change" ||
+                  setup.action === "remove" ||
+                  (setup.action === "install" && setup.changed) ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={setup.busy}
+                      onClick={setup.discard}
+                    >
+                      {setup.action === "remove" ? <T>Keep it</T> : <T>Discard</T>}
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="xs"
+                    variant={setup.action === "remove" ? "destructive" : "default"}
+                    disabled={setup.busy || setup.reason !== null}
+                    onClick={() => setup.run(setup.action!)}
+                  >
+                    {setup.action === "install" ? (
+                      <T>Install</T>
+                    ) : setup.action === "remove" ? (
+                      <T>Remove</T>
+                    ) : setup.action === "update" ? (
+                      <T>Update</T>
+                    ) : (
+                      <T>Apply</T>
+                    )}
+                  </Button>
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

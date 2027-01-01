@@ -1917,7 +1917,7 @@ const BridgecodeRoleModels = Schema.Record(
 );
 export const ProjectInstallBridgecodeInput = Schema.Struct({
   projectRoot: Schema.String,
-  edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
+  edition: Schema.Literals(["fusion", "exp", "claude", "codex", "custom"]),
   extensions: Schema.Array(Schema.String),
   roles: Schema.optional(BridgecodeRoleModels),
 });
@@ -1950,7 +1950,7 @@ const WsProjectsConfirmBridgecodeUpdateRpc = Rpc.make(WS_METHODS.projectsConfirm
 const WsProjectsChangeBridgecodeChoiceRpc = Rpc.make(WS_METHODS.projectsChangeBridgecodeChoice, {
   payload: Schema.Struct({
     projectRoot: Schema.String,
-    edition: Schema.Literals(["fusion", "exp", "claude", "codex"]),
+    edition: Schema.Literals(["fusion", "exp", "claude", "codex", "custom"]),
     extensions: Schema.Array(Schema.String),
     roles: Schema.optional(BridgecodeRoleModels),
     fates: Schema.optional(TaskFates),
@@ -1970,6 +1970,8 @@ const WsProjectsEngineReportRpc = Rpc.make(WS_METHODS.projectsEngineReport, {
       installedVersion: Schema.NullOr(Schema.String),
       bundledVersion: Schema.String,
       edition: Schema.NullOr(Schema.String),
+      // Absent on servers older than Custom.
+      harness: Schema.optional(Schema.NullOr(Schema.Literals(["unfinished", "finished"]))),
       extensions: Schema.Array(Schema.String),
       roles: Schema.Record(Schema.String, Schema.Unknown),
       doctor: Schema.Unknown,

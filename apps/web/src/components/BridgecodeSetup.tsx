@@ -27,7 +27,7 @@ import town from "../../../desktop/resources/bridgecode/roles/cloop-town.json";
 import high from "../../../desktop/resources/bridgecode/roles/cloop-high.json";
 
 export type Choice = {
-  edition: "fusion" | "claude" | "codex";
+  edition: "fusion" | "claude" | "codex" | "custom";
   cheap: "off" | "cheap" | "cheap-100";
   council: "off" | "town" | "high";
 };
@@ -74,6 +74,7 @@ function rootUnavailable(
   providers: readonly ServerProvider[],
   edition: Choice["edition"],
 ): string | null {
+  if (edition === "custom") return null;
   if (edition === "codex")
     return codexSignedIn(providers)
       ? null
@@ -92,7 +93,7 @@ const notAdvertised = (
 function unavailable(
   m: MessageResolver,
   providers: readonly ServerProvider[],
-  edition: Choice["edition"],
+  edition: Exclude<Choice["edition"], "custom">,
   profile: keyof typeof profiles,
   replaced: Readonly<Record<string, unknown>> = {},
 ): string | null {
@@ -109,6 +110,7 @@ export function choiceUnavailable(
   /** The models the user gave to roles: what the setup would give those no longer matters. */
   roles: Readonly<Record<string, { readonly model: string; readonly effort: string }>> = {},
 ): string | null {
+  if (choice.edition === "custom") return null;
   const custom = Object.values(roles).find(
     ({ model, effort }) => !advertises(providers, model, effort),
   );
@@ -133,7 +135,11 @@ export type ChoiceOption = {
   readonly unavailable: string | null;
 };
 /** Who does a role under a profile, as its own rows say: "gpt-6.1-terra (medium)". */
-const runs = (edition: Choice["edition"], profile: keyof typeof profiles, role: string) =>
+const runs = (
+  edition: Exclude<Choice["edition"], "custom">,
+  profile: keyof typeof profiles,
+  role: string,
+) =>
   profiles[profile].editions[edition].rows
     .filter((row) => row.role === role)
     .map((row) => `${row.model} (${row.effort})`)
@@ -165,6 +171,14 @@ export function choiceOptions(
         description: m(msg`Codex leads and Codex models take every role.`),
         unavailable: rootUnavailable(m, providers, "codex"),
       },
+      {
+        value: "custom",
+        label: m(msg`Custom`),
+        description: m(
+          msg`Another agent leads, such as OpenCode or Cursor. It adapts Bridgecode to itself first.`,
+        ),
+        unavailable: null,
+      },
     ];
   if (part === "cheap")
     return [
@@ -177,10 +191,16 @@ export function choiceOptions(
       ...(["cheap", "cheap-100"] as const).map((profile) => ({
         value: profile,
         label: profile,
-        description: m(
-          msg`Builds with ${{ builder: runs(edition, profile, "builder-dynamic") }}. Plans with ${{ planner: runs(edition, profile, "planner") }}.`,
-        ),
-        unavailable: unavailable(m, providers, edition, profile),
+        description:
+          edition === "custom"
+            ? ""
+            : m(
+                msg`Builds with ${{ builder: runs(edition, profile, "builder-dynamic") }}. Plans with ${{ planner: runs(edition, profile, "planner") }}.`,
+              ),
+        unavailable:
+          edition === "custom"
+            ? m(msg`Not available with Custom.`)
+            : unavailable(m, providers, edition, profile),
       })),
     ];
   return [
@@ -193,15 +213,21 @@ export function choiceOptions(
     ...(["town", "high"] as const).map((profile) => ({
       value: profile,
       label: profile,
-      description: m(
-        msg`Plans and reviews with ${{ reviewers: runs(edition, profile, "reviewer") }}.`,
-      ),
-      unavailable: unavailable(m, providers, edition, profile),
+      description:
+        edition === "custom"
+          ? ""
+          : m(msg`Plans and reviews with ${{ reviewers: runs(edition, profile, "reviewer") }}.`),
+      unavailable:
+        edition === "custom"
+          ? m(msg`Not available with Custom.`)
+          : unavailable(m, providers, edition, profile),
     })),
   ];
 }
 export const withChoice = (choice: Choice, part: ChoicePart, value: string) =>
-  ({ ...choice, [part]: value }) as Choice;
+  part === "edition" && value === "custom"
+    ? ({ edition: "custom", cheap: "off", council: "off" } satisfies Choice)
+    : ({ ...choice, [part]: value } as Choice);
 /** One part of the setup as a list to pick from. */
 export function ChoiceStep({
   part,
@@ -516,7 +542,17 @@ export function BridgecodeSetup({
                 <T>cLoop asks for a second opinion on plans and reviews.</T>
               ),
             content: (
-              <ChoiceStep part={part} value={choice} onChange={setChoice} providers={providers} />
+              <>
+                <ChoiceStep part={part} value={choice} onChange={setChoice} providers={providers} />
+                {choice.edition === "custom" ? (
+                  <p className="text-sm text-muted-foreground">
+                    <T>
+                      Applying opens a new conversation with this project's default model and sends
+                      its first message, which asks it to make Bridgecode work in its own app.
+                    </T>
+                  </p>
+                ) : null}
+              </>
             ),
             footer:
               phase === "changing" ? (

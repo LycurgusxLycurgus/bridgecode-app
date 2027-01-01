@@ -22,7 +22,13 @@ import {
   buildAppPackageSync,
   type AppPackage,
 } from "./appPackage.ts";
-
+import {
+  adaptMessage,
+  HARNESS_NOTE,
+  harnessState,
+  retireHarnessNote,
+  startHarnessNote,
+} from "./customHarness.ts";
 type BridgecodeProviderFamily = "codex" | "claudeAgent";
 const providerFamilyOf = (model: string): BridgecodeProviderFamily =>
   /^gpt-/i.test(model) ? "codex" : "claudeAgent";
@@ -1814,7 +1820,7 @@ export type InstallNotice = {
 
 export type InstallChoice = {
   readonly projectRoot: string;
-  readonly edition?: "exp" | "fusion" | "claude" | "codex";
+  readonly edition?: "exp" | "fusion" | "claude" | "codex" | "custom";
   readonly extensions?: ReadonlyArray<string>;
   /** The models the user gave to roles; every other role keeps the setup's own. Absent: leave them. */
   readonly roles?: RoleModels | undefined;
@@ -1826,6 +1832,8 @@ export type EngineReport = {
   readonly installedVersion: string | null;
   readonly bundledVersion: string;
   readonly edition: string | null;
+  /** With Custom: whether its agent finished adapting Bridgecode. */
+  readonly harness: "unfinished" | "finished" | null;
   readonly extensions: readonly string[];
   readonly roles: Record<string, unknown>;
   readonly doctor: unknown;
@@ -1946,9 +1954,16 @@ const parseJson = (text: string): unknown => {
     return null;
   }
 };
+const harnessNote = (root: string): string | null => {
+  try {
+    return NodeFS.readFileSync(NodePath.join(root, HARNESS_NOTE), "utf8");
+  } catch {
+    return null;
+  }
+};
 const choiceMetadata = (
   root: string,
-): { edition?: string; extensions?: Array<{ id: string }> } | null => {
+): { edition?: string; extensions?: Array<{ id: string }>; agents?: { path?: string } } | null => {
   try {
     return JSON.parse(
       NodeFS.readFileSync(NodePath.join(root, ".bridgecode/installation.json"), "utf8"),
@@ -2079,6 +2094,47 @@ export const makeInstaller = (input: {
         ? failure(`Could not save the models by role: ${saved.failure}`)
         : result;
     });
+    const finishChoice = Effect.fn("BridgecodeSpine.finishChoice")(function* (
+      root: string,
+      edition: InstallChoice["edition"],
+      result: InstallNotice,
+    ) {
+      if (result.state !== "ready") return result;
+      const saved = yield* Effect.try({
+        try: () => {
+          const note = NodePath.join(root, HARNESS_NOTE);
+          const before = harnessNote(root);
+          if (edition !== "custom") {
+            if (before !== null && harnessState(before) !== null)
+              NodeFS.writeFileSync(note, retireHarnessNote(before));
+            return result;
+          }
+          NodeFS.mkdirSync(NodePath.dirname(note), { recursive: true });
+          NodeFS.writeFileSync(note, startHarnessNote(before));
+          const metadata = choiceMetadata(root);
+          const path = metadata?.agents?.path;
+          const instructions =
+            path === "AGENTS.md" || path === "CLAUDE.md"
+              ? path
+              : metadata?.edition === "codex"
+                ? "AGENTS.md"
+                : "CLAUDE.md";
+          const adaptation: TaskContinuation = {
+            slug: "Adapt Bridgecode",
+            archivePath: HARNESS_NOTE,
+            firstMessage: adaptMessage(instructions),
+          };
+          return { ...result, continuations: [...(result.continuations ?? []), adaptation] };
+        },
+        catch: (cause) => String(cause),
+      }).pipe(Effect.result);
+      return saved._tag === "Failure"
+        ? failure(`Could not update the harness note: ${saved.failure}`)
+        : saved.success;
+    });
+    /** Installing where it already is changes no edition, so only asking for Custom does anything. */
+    const installed = (root: string, edition: InstallChoice["edition"], result: InstallNotice) =>
+      edition === "custom" ? finishChoice(root, edition, result) : Effect.succeed(result);
     // An update affects tasks of an older flow; an edition or profile change replaces the policy
     // and roles every open task runs on, so it affects them all.
     const held = Effect.fn("BridgecodeSpine.heldUpdate")(function* (root: string, allOpen = false) {
@@ -2399,22 +2455,30 @@ export const makeInstaller = (input: {
       install: ({ projectRoot, edition = "fusion", extensions = [], roles }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
-            const unknown = unknownRole(roles);
+            const unknown = unknownRole(edition === "custom" ? undefined : roles);
             if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
-            if (installedVersion(root) === APP_PACKAGE_VERSION) return yield* doctor(root);
+            if (installedVersion(root) === APP_PACKAGE_VERSION)
+              return yield* installed(root, edition, yield* doctor(root));
             const existing = yield* check(root, true);
-            if (existing.state !== "offer" && existing.state !== "manual") return existing;
+            if (existing.state !== "offer" && existing.state !== "manual")
+              return yield* installed(root, edition, existing);
             const repository = yield* ensureRepository(root);
             if (repository !== null)
               return failure(`Could not create the local Git repository: ${repository}`);
             const result = yield* run(root, [
               "install",
               "--edition",
-              edition,
-              ...extensions.flatMap((x) => ["--extension", x]),
+              edition === "custom" ? "codex" : edition,
+              ...(edition === "custom"
+                ? ["--no-extensions"]
+                : extensions.flatMap((x) => ["--extension", x])),
               "--no-hooks",
             ]);
-            return yield* saveRoles(root, roles, result);
+            return yield* finishChoice(
+              root,
+              edition,
+              edition === "custom" ? result : yield* saveRoles(root, roles, result),
+            );
           }),
         ),
       repair: ({ projectRoot, fates }) =>
@@ -2544,10 +2608,17 @@ export const makeInstaller = (input: {
         };
         // the engine's active task and its state, one line
         const tasks = metadata ? yield* runEngine(projectRoot, ["status", "--line"]) : null;
+        const harness = metadata?.version ? harnessState(harnessNote(projectRoot)) : null;
         return {
           installedVersion: metadata?.version ?? null,
           bundledVersion: APP_PACKAGE_VERSION,
-          edition: metadata?.edition === "exp" ? "fusion" : (metadata?.edition ?? null),
+          edition:
+            harness !== null
+              ? "custom"
+              : metadata?.edition === "exp"
+                ? "fusion"
+                : (metadata?.edition ?? null),
+          harness,
           extensions: (metadata?.extensions ?? []).map((entry) => entry.id),
           roles,
           doctor,
@@ -2557,18 +2628,34 @@ export const makeInstaller = (input: {
       changeChoice: ({ projectRoot, edition = "fusion", extensions = [], roles, fates }) =>
         locked(projectRoot, (root) =>
           Effect.gen(function* () {
-            const unknown = unknownRole(roles);
+            const unknown = unknownRole(edition === "custom" ? undefined : roles);
             if (unknown !== undefined) return failure(`The engine has no role ${unknown}.`);
             const metadata = choiceMetadata(root);
             if (metadata === null)
               return failure(
                 "Bridgecode is not installed or its installation record is unreadable.",
               );
+            const custom = edition === "custom";
             const sameEdition =
+              custom ||
               (metadata.edition === "exp" ? "fusion" : metadata.edition) ===
-              (edition === "exp" ? "fusion" : edition);
+                (edition === "exp" ? "fusion" : edition);
             const current = (metadata.extensions ?? []).map((entry) => entry.id).sort();
+            if (custom && current.length === 0) {
+              // The installed engine may be newer than the app.
+              const result = yield* saveRoles(
+                root,
+                {},
+                {
+                  state: "ready",
+                  notice: "Bridgecode is ready to adapt.",
+                  wrote: 0,
+                },
+              );
+              return yield* finishChoice(root, edition, result);
+            }
             if (
+              !custom &&
               sameEdition &&
               current.join("\0") ===
                 extensions
@@ -2576,7 +2663,11 @@ export const makeInstaller = (input: {
                   .sort()
                   .join("\0")
             )
-              return yield* saveRoles(root, roles, yield* doctor(root));
+              return yield* finishChoice(
+                root,
+                edition,
+                yield* saveRoles(root, roles, yield* doctor(root)),
+              );
             const resolution = yield* resolveTasks(root, fates, true);
             if (resolution.notice !== null) return resolution.notice;
             if (!sameEdition) {
@@ -2589,16 +2680,16 @@ export const makeInstaller = (input: {
             const result = yield* run(root, [
               "install",
               "--edition",
-              edition,
-              ...(extensions.length
+              custom ? (metadata.edition ?? "fusion") : edition,
+              ...(!custom && extensions.length
                 ? extensions.flatMap((x) => ["--extension", x])
                 : ["--no-extensions"]),
               "--no-hooks",
             ]);
-            return {
-              ...(yield* saveRoles(root, roles, result)),
+            return yield* finishChoice(root, edition, {
+              ...(yield* saveRoles(root, custom ? {} : roles, result)),
               continuations: resolution.continuations,
-            };
+            });
           }),
         ),
       uninstall: ({ projectRoot, fates }) =>
@@ -2611,11 +2702,11 @@ export const makeInstaller = (input: {
             if (removed.status !== 0)
               return failure(removed.stderr.trim() || removed.stdout.trim() || "Uninstall failed.");
             clearInstall(root);
-            return {
+            return yield* finishChoice(root, undefined, {
               state: "ready",
               notice: "Bridgecode was removed from this project.",
               wrote: 1,
-            };
+            });
           }),
         ),
     } satisfies Installer;

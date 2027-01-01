@@ -7,6 +7,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { buildAppPackageSync } from "./appPackage.ts";
 import { makeInstaller, receiptKeys } from "./BridgecodeSpine.ts";
+import { HARNESS_NOTE } from "./customHarness.ts";
 
 const pinned = process.env.BRIDGECODE_PACKAGE_ROOT!;
 
@@ -157,5 +158,71 @@ it.effect("changes choices and holds edition changes for open tasks", () =>
     );
     const again = yield* installer.install({ projectRoot: root });
     assert.strictEqual(again.state, "ready", again.notice);
+  }),
+);
+
+it.effect("adapts Custom without replacing the installed edition", () =>
+  Effect.gen(function* () {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bc-custom-"));
+    const root = NodePath.join(dir, "project");
+    const state = NodePath.join(dir, "state");
+    NodeFS.mkdirSync(root);
+    const pkg = buildAppPackageSync({
+      packageRoot: pinned,
+      outDir: NodePath.join(state, "package"),
+    });
+    const installer = yield* makeInstaller({
+      package: pkg,
+      publicKeyPem: receiptKeys(state).publicKeyPem,
+    });
+    const custom = { projectRoot: root, edition: "custom" } as const;
+    const fusion = { projectRoot: root, edition: "fusion" } as const;
+    const note = NodePath.join(root, HARNESS_NOTE);
+    const record = NodePath.join(root, ".bridgecode/installation.json");
+    const initial = yield* installer.install(custom);
+    assert.strictEqual(initial.state, "ready", initial.notice);
+    assert.isTrue(NodeFS.existsSync(NodePath.join(root, "AGENTS.md")));
+    assert.strictEqual((yield* installer.engineReport(custom)).harness, "unfinished");
+    // Installing again, as a first-setup window does, keeps the user's Custom.
+    yield* installer.install(fusion);
+    assert.lengthOf(initial.continuations ?? [], 1);
+    assert.strictEqual(initial.continuations?.[0]?.archivePath, HARNESS_NOTE);
+    assert.include(initial.continuations?.[0]?.firstMessage ?? "", "AGENTS.md");
+    assert.strictEqual((yield* installer.engineReport(custom)).edition, "custom");
+
+    const switched = yield* installer.changeChoice({
+      ...fusion,
+      extensions: ["cheapgpt:cheap"],
+    });
+    assert.strictEqual(switched.state, "ready", switched.notice);
+    const before = NodeFS.readFileSync(record, "utf8");
+    const adapted = yield* installer.changeChoice(custom);
+    assert.strictEqual(adapted.state, "ready", adapted.notice);
+    assert.isTrue(NodeFS.existsSync(NodePath.join(root, "CLAUDE.md")));
+    assert.include(adapted.continuations?.[0]?.firstMessage ?? "", "CLAUDE.md");
+    const withoutExtensions = NodeFS.readFileSync(record, "utf8");
+    const installed = JSON.parse(withoutExtensions);
+    assert.strictEqual(installed.edition, JSON.parse(before).edition);
+    assert.strictEqual(installed.version, JSON.parse(before).version);
+    assert.deepStrictEqual(installed.extensions ?? [], []);
+
+    const newer = JSON.stringify({ ...installed, version: "9.9.9" });
+    NodeFS.writeFileSync(record, newer);
+    NodeFS.writeFileSync(note, "Status: working\n\nMy harness notes.");
+    assert.strictEqual((yield* installer.engineReport(custom)).harness, "finished");
+    const reapplied = yield* installer.changeChoice(custom);
+    assert.strictEqual(reapplied.state, "ready", reapplied.notice);
+    assert.strictEqual(NodeFS.readFileSync(record, "utf8"), newer);
+    assert.strictEqual(
+      NodeFS.readFileSync(note, "utf8"),
+      "Status: not finished yet\n\nMy harness notes.",
+    );
+
+    NodeFS.writeFileSync(record, withoutExtensions);
+    const restored = yield* installer.changeChoice(fusion);
+    assert.strictEqual(restored.state, "ready", restored.notice);
+    // The list of what was connected outlives Custom.
+    assert.include(NodeFS.readFileSync(note, "utf8"), "My harness notes.");
+    assert.strictEqual((yield* installer.engineReport(fusion)).edition, "fusion");
   }),
 );

@@ -187,7 +187,7 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
-  const engine = useEngineSetup(environmentId, props.projectRoot);
+  const engine = useEngineSetup(environmentId, props.projectRoot, selectedModelSelection);
   const [engineView, setEngineView] = useState(false);
   const engineOpen = modelPickerOpen && engineView;
   // However the menu closed, it opens on the models again, and what was being prepared ends.

@@ -17,14 +17,25 @@ vi.mock("../../hooks/useStartTaskContinuations", () => ({
       fixture.continuations.push(args);
     },
 }));
+const adaptation = {
+  slug: "Adapt Bridgecode",
+  archivePath: "agentic/harness.md",
+  firstMessage: "Adapt the harness.",
+};
 vi.mock("@t3tools/client-runtime/state/runtime", async (original) => ({
   ...(await original()),
   runAtomCommand: async (
     _registry: unknown,
     _command: unknown,
-    target: { input: { fates?: unknown } },
+    target: { input: { fates?: unknown; edition?: string } },
   ) => {
     fixture.inputs.push(target.input);
+    if (target.input.edition === "custom") {
+      return {
+        _tag: "Success",
+        value: { state: "ready", notice: "Done", continuations: [adaptation] },
+      };
+    }
     return {
       _tag: "Success",
       value: target.input.fates
@@ -229,6 +240,32 @@ describe("Settings Engine project reports", () => {
     await expect.element(apply).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.element(apply).not.toBeInTheDocument();
+  });
+  it("applies Custom without extensions and starts the adaptation conversation", async () => {
+    fixture.inputs = [];
+    fixture.continuations = [];
+    fixture.report = AsyncResult.success({
+      ...base,
+      installedVersion: base.bundledVersion,
+      edition: "fusion",
+      extensions: ["cheapgpt-cheap"],
+      doctor: { ok: true, checks: [] },
+    });
+    await using _screen = await render(<EngineSettings />);
+    await userEvent.click(page.getByRole("combobox", { name: "Edition" }));
+    await userEvent.click(page.getByRole("option", { name: /^Custom/u }));
+    await userEvent.click(page.getByRole("button", { name: "Apply", exact: true }));
+    expect(fixture.inputs.at(-1)).toEqual({
+      projectRoot: "C:\\project",
+      edition: "custom",
+      extensions: [],
+      roles: {},
+    });
+    expect(fixture.continuations.at(-1)).toEqual([
+      EnvironmentId.make("environment:engine"),
+      "C:\\project",
+      [adaptation],
+    ]);
   });
   it("lists every project and opens one", async () => {
     fixture.all = true;

@@ -4895,7 +4895,9 @@ const layerWsRpc = (
                 type: "bridgecodeInstallNotice",
                 payload,
               });
-              return payload;
+              return notice.state === "ready" && notice.continuations
+                ? { ...payload, continuations: notice.continuations }
+                : payload;
             },
           ),
           [WS_METHODS.projectsConfirmBridgecodeUpdate]: Effect.fn(
